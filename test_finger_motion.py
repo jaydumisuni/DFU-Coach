@@ -15,8 +15,9 @@ class FingerMotionTests(unittest.TestCase):
   s=Coach();s.observe([c.Endpoint('A','Normal','Apple')],'iPhone14,4',1,1);s.start(1)
   a,_=render(s.view(1),0);b,_=render(s.view(1),3.14159)
   self.assertNotEqual(a.tobytes(),b.tobytes())
- def test_hold_frame_stays_stable(self):
+ def test_hold_contact_remains_fixed_with_pulse(self):
   s=Coach();s.observe([c.Endpoint('A','Recovery','Apple')],'iPhone8,4',1,1);s.start(1)
   a,_=render(s.view(1),0);b,_=render(s.view(1),3.14159)
-  self.assertEqual(a.tobytes(),b.tobytes())
+  self.assertEqual(finger_pose("hold",0,10),finger_pose("hold",3.14159,10))
+  self.assertNotEqual(a.tobytes(),b.tobytes())
 if __name__=='__main__':unittest.main()

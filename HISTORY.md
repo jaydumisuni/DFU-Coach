@@ -77,3 +77,9 @@ Reconstruction fixture verification: 47 tests passed.
 Add a details panel and device-reported board/build fields alongside visual finger guidance.
 
 Reconstruction fixture verification: 52 tests passed.
+
+## V14: animate white ghost fingers
+
+Replace the gesture asset and animate contact, lift and held-button indication.
+
+Reconstruction fixture verification: 52 tests passed.

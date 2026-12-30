@@ -123,7 +123,7 @@ def wrap(d,text,x,y,width,size,fill=MUTED,bold=False,maxlines=4):
     return len(lines)*(size+5)
 def finger_pose(action,phase,remaining):
     if action=="hold":return 0.
-    if action=="tap":return 14.*(.5+.5*math.cos(phase))
+    if action=="tap":return 14.*(.5+.5*math.cos(phase*3))
     if action=="release":
         # The released finger smoothly withdraws at the beginning of the
         # release step, then remains visibly separated from the button.
@@ -155,7 +155,10 @@ def draw_finger(im,mx,my,angle,action,phase,remaining,length=76):
     layer=Image.new("RGBA",im.size);d=ImageDraw.Draw(layer)
     col=CYAN if action=="hold" else (255,187,90) if action=="release" else (171,132,255)
     # A small circular contact halo remains attached to the actual button.
-    d.ellipse((mx-9,my-9,mx+9,my+9),outline=(*col,230),width=2)
+    pulse=.5+.5*math.sin(phase*2)
+    radius=7+3*pulse if action=="hold" else 8
+    alpha=175+round(70*pulse) if action=="hold" else 230
+    d.ellipse((mx-radius,my-radius,mx+radius,my+radius),outline=(*col,alpha),width=2)
     if gap>5:d.line((mx,my,tx,ty),fill=(*col,175),width=2)
     layer.alpha_composite(sprite,(round(tx-anchor[0]),round(ty-anchor[1])))
     # Clip the gesture to the device presentation area, not the title/controls.
@@ -234,7 +237,12 @@ def render(v,phase=0,hover=""):
     y=96+title_height+8
     col=MINT if v.confirmed else CYAN
     im.alpha_composite(glass_surface(241,33,False,True,False,16),(x,y))
-    d.ellipse((x+12,y+11,x+22,y+21),fill=col)
+    pulse=.5+.5*math.sin(phase*1.6)
+    glow=Image.new("RGBA",im.size);gd=ImageDraw.Draw(glow)
+    rr=7+2*pulse;cx=x+17;cy=y+16
+    gd.ellipse((cx-rr,cy-rr,cx+rr,cy+rr),fill=(*col,round(45+35*pulse)))
+    im.alpha_composite(glow.filter(ImageFilter.GaussianBlur(4)))
+    d.ellipse((x+12,y+11,x+22,y+21),fill=mix(col,WHITE,.12*pulse))
     status="USB transitioning" if v.phase=="transition" else "DFU confirmed" if v.confirmed else "DFU detected" if v.mode=="DFU" else "USB detected Â· "+v.mode
     d.text((x+31,y+16),status,font=font(13,True),fill=WHITE,anchor="lm")
     version_text=("iOS "+v.ios_version+(" Â· last seen" if v.version_source=="last verified" else "")) if v.ios_version else ("USB transition Â· guide retained" if v.phase=="transition" else "iOS: not reported")
@@ -350,7 +358,7 @@ def gui():
     canvas=tk.Canvas(root,width=W,height=H,highlightthickness=0,bd=0,bg="#0b1829")
     canvas.pack(fill="both",expand=True)
     image_id=canvas.create_image(0,0,anchor="nw")
-    q=Queue(maxsize=1);stop=threading.Event();more_event=threading.Event();details_queue=Queue();s=Coach();ui={"targets":{},"hover":"","drag":None,"photo":None,"min":False}
+    q=Queue(maxsize=1);stop=threading.Event();more_event=threading.Event();details_queue=Queue();s=Coach();ui={"targets":{},"hover":"","drag":None,"photo":None,"min":False,"last_phase":None,"last_image":None,"fade_from":None,"fade_start":0.}
     def worker():
         key=None;product=None;seq=0;last_try=0.;version=None;continuity=None
         while not stop.is_set():
@@ -438,8 +446,16 @@ def gui():
         if vv is not None and (len(s.rows)!=1 or s.rows[0].identity!=ui.get("detail_identity")):
             vv["Mode"].set("Disconnected / changed");vv["Version source"].set("Last observation only")
         now=time.monotonic();v=s.view(now);img,targets=render(v,(now*1.7)%(math.tau),ui["hover"])
+        if ui["last_phase"]=="discovery" and v.phase=="detected" and ui["last_image"] is not None:
+            ui["fade_from"]=ui["last_image"];ui["fade_start"]=now
+        if v.active or v.phase in ("transition","verifying","confirmed"):ui["fade_from"]=None
+        ui["last_phase"]=v.phase;ui["last_image"]=img
+        if ui["fade_from"] is not None:
+            ratio=min(1.,max(0.,(now-ui["fade_start"])/.18))
+            if ratio<1:img=Image.blend(ui["fade_from"],img,ratio*ratio*(3-2*ratio));targets={}
+            else:ui["fade_from"]=None
         ui["targets"]=targets;ui["photo"]=ImageTk.PhotoImage(img);canvas.itemconfigure(image_id,image=ui["photo"])
-        root.after(100,tick)
+        root.after(55,tick)
     canvas.bind("<Button-1>",click);canvas.bind("<Motion>",move);canvas.bind("<B1-Motion>",drag);canvas.bind("<ButtonRelease-1>",lambda e:ui.update(drag=None))
     root.bind("<Map>",restore);root.bind("<Escape>",lambda e:close());root.bind("<Return>",lambda e:s.next(time.monotonic()) if s.active else s.start(time.monotonic()))
     root.protocol("WM_DELETE_WINDOW",close);threading.Thread(target=worker,daemon=True).start();root.after(100,trim_corners);root.after(100,tick);root.mainloop()
