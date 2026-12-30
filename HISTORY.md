@@ -7,3 +7,7 @@ Reconstructed on 2026-12-30. Early design iterations are actual design previews,
 Initial Tkinter coach, USB-mode classification, model grouping and two-observation DFU confirmation. The preserved original source is the starting point.
 
 Reconstruction fixture verification: 8 tests passed.
+
+## Design: initial glass interface
+
+Compact branded glass window and timer/step layout. Preview(s): [glass-first.jpg](docs/design/glass-first.jpg). These are resized copies of the original design renders, not live hardware screenshots.
