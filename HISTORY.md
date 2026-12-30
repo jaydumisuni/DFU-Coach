@@ -11,3 +11,7 @@ Reconstruction fixture verification: 8 tests passed.
 ## Design: initial glass interface
 
 Compact branded glass window and timer/step layout. Preview(s): [glass-first.jpg](docs/design/glass-first.jpg). These are resized copies of the original design renders, not live hardware screenshots.
+
+## V2: phone-first visual direction
+
+Phone illustration, connection/discovery concept and animated-loading exploration. Preview(s): [v2-phone-first.jpg](docs/design/v2-phone-first.jpg), [v2-loading.jpg](docs/design/v2-loading.jpg). These are resized copies of the original design renders, not live hardware screenshots.
