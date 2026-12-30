@@ -1,3 +1,9 @@
+# V18.3: standard mode controls
+
+- Added model-aware Exit Recovery and Exit DFU instructions with fresh Normal USB confirmation.
+- Added an explicitly confirmed standard Recovery request for one already-paired normal-mode device; physical-button fallback remains available. No restore, erase, new pairing or boot-environment write is performed.
+- Fixture results do not constitute physical device qualification.
+
 # Development history
 
 Reconstructed on 2026-12-30. Early design iterations are actual design previews, not fabricated source releases. Public copies omit private local paths, provider binaries, hardware identifiers, logs and private project references. Earlier normal-mode lookups were normalized to non-pairing mode. Historical snapshots are not supported current builds.

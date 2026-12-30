@@ -156,11 +156,21 @@ def model_for(ep):
     return model_details_for(ep).product
 
 
+def request_recovery_for(endpoint,product,approved,still_active=lambda:True):
+    # State-changing requests use only the packaged vendor-protocol provider,
+    # not configured user search paths or arbitrary executable overrides.
+    from mode_transition import request_normal_recovery
+    root=Path(getattr(sys,"_MEIPASS",Path(__file__).resolve().parent))/"apple"
+    def scan_if_active():
+        if not still_active():raise RuntimeError('Request cancelled')
+        return scan_windows()
+    return request_normal_recovery(endpoint,product,approved,root,scan_if_active,_run)
+
 def bundled_provider_inventory():
     import hashlib
     root=Path(getattr(sys,"_MEIPASS",Path(__file__).resolve().parent))/"apple"
     return {name:hashlib.sha256((root/name).read_bytes()).hexdigest()
-            for name in ("idevice_id.exe","ideviceinfo.exe","irecovery.exe")}
+            for name in ("idevice_id.exe","ideviceinfo.exe","irecovery.exe","idevicepair.exe","ideviceenterrecovery.exe")}
 
 def gui():
     from coach_ui import gui as show_v5

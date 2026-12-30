@@ -47,6 +47,6 @@ class PortableIdentityTest(unittest.TestCase):
         with patch.object(sys, "frozen", True, create=True), patch.object(sys, "_MEIPASS", str(self.root), create=True):
             with self.assertRaises(FileNotFoundError):
                 core.bundled_provider_inventory()
-            for name in ("ideviceinfo.exe", "irecovery.exe"):
+            for name in ("ideviceinfo.exe", "irecovery.exe", "idevicepair.exe", "ideviceenterrecovery.exe"):
                 (apple / name).write_bytes(b"fixture")
-            self.assertEqual(set(core.bundled_provider_inventory()), {"idevice_id.exe", "ideviceinfo.exe", "irecovery.exe"})
+            self.assertEqual(set(core.bundled_provider_inventory()), {"idevice_id.exe", "ideviceinfo.exe", "irecovery.exe", "idevicepair.exe", "ideviceenterrecovery.exe"})

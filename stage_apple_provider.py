@@ -1,4 +1,4 @@
-"""Stage only the three identity helpers and their transitive native DLLs.
+"""Stage only the five Apple identity and standard Recovery helpers and their transitive native DLLs.
 
 Run in an isolated Windows CI runner, never on an owner's installed system.
 Package/source notices are a separate publication gate.
@@ -12,7 +12,7 @@ import subprocess
 import sys
 import pefile
 
-HELPERS = ("idevice_id.exe", "ideviceinfo.exe", "irecovery.exe")
+HELPERS = ("idevice_id.exe", "ideviceinfo.exe", "irecovery.exe", "idevicepair.exe", "ideviceenterrecovery.exe")
 
 def stage(root, dest):
     root, dest = Path(root), Path(dest)

@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 import math
 import dfu_coach as core
+from mode_transition import ExitGuide, RecoveryRequest
 
 # Physical appearance is independent of DFU sequence. Only known model identifiers
 # are automatically classified; unknown models need an explicit layout choice.
@@ -102,10 +103,12 @@ class View:
     goal:str="DFU"
     can_start_recovery:bool=False
     recovery_confirmed:bool=False
+    can_exit:bool=False
+    exit_confirmed:bool=False
 
 class Coach:
     def __init__(self):
-        self.rows=[]; self.error=None; self.seq=-1; self.ts=-1.; self.product=None; self.identity_status=None
+        self.rows=[]; self.error=None; self.seq=-1; self.ts=-1.; self.product=None; self.identity_status=None; self.exit_guide=None; self.current_continuity=None;self.recovery_request=None
         self.identity=None; self.selected=None; self.confirm=core.Confirmation();self.confirm_recovery=core.Confirmation("Recovery");self.recovery_confirmed=False;self.guide_mode="DFU"
         self.ios_version=None;self.version_source="";self.last_version=None
         self.confirmed=False; self.active=False; self.steps=[]; self.i=0
@@ -120,12 +123,24 @@ class Coach:
     def _recovery_shortcut(self):
         return self._layout()[1] in (S,"iPhone 7","Home")
     def reset(self):
+        if self.recovery_request is not None:
+            self.recovery_request=None; self.product=None; self.identity=None;self.current_continuity=None
+        if self.exit_guide is not None:
+            self.exit_guide=None;self.product=None;self.identity=None;self.current_continuity=None
         self.active=False; self.steps=[]; self.i=0; self.deadline=None; self.finished=False; self.transition_since=None;self.pending_visual=None;self.preparing=False;self.black_deadline=None;self.failure="";self.guide_mode="DFU"
     def observe(self,rows,product,seq,ts,error=None,version=None,continuity=None,identity_status=None):
         if seq<=self.seq or not math.isfinite(ts) or ts<=self.ts:return
         self.seq=seq; self.ts=ts; self.error=error
         rows=list(rows) if not error else []
         identity=rows[0].identity if len(rows)==1 else None
+        if self.recovery_request is not None:
+            self.recovery_request.observe(rows,product,seq,ts,error,continuity)
+            self.rows=rows;self.identity=identity
+            return
+        if self.exit_guide is not None:
+            self.exit_guide.observe(rows,product,seq,ts,error,continuity)
+            self.rows=rows;self.identity=identity
+            return
         self.recovery_confirmed=self.confirm_recovery.update(rows)
         if self.active and self.guide_mode=="Recovery":
             # Unplugging is intentional. Keep the last visual and current physical
@@ -159,12 +174,13 @@ class Coach:
                 last_asset,last_family=self._layout()
                 guide_index=min(self.i,max(0,len(self.steps)-1))
                 visual=(last_asset,last_family,self.product,step_buttons(last_family,self.product,guide_index))
-            self.reset(); self.pending_visual=visual;self.selected=None; self.product=None;self.ios_version=None;self.version_source=""
+            self.reset(); self.pending_visual=visual;self.selected=None; self.product=None;self.ios_version=None;self.version_source="";self.current_continuity=None
         self.transition_since=None
         self.identity=identity; self.rows=rows
         self.identity_status=identity_status if identity is not None and product is None else None
         if identity is not None and product is not None:
             self.product=product
+            if type(continuity) is int and continuity>0:self.current_continuity=continuity
             from xray_apple_identity import VERSION
             if isinstance(version,str) and VERSION.fullmatch(version):
                 self.ios_version=version;self.version_source="verified"
@@ -178,7 +194,21 @@ class Coach:
         if self.confirmed:
             visual=self.pending_visual;self.reset();self.pending_visual=visual
         elif len(rows)!=1 or error:self.reset()
+    def start_auto_recovery(self,now):
+        if self.recovery_request is not None or self.exit_guide is not None or self.active or not self._fresh(now) or len(self.rows)!=1 or self.rows[0].mode!="Normal" or not self._known():return None
+        title,asset,family=self._known()
+        self.recovery_request=RecoveryRequest(self.rows[0],self.product,family,asset,title,now,self.current_continuity)
+        self.guide_mode="Recovery"
+        return self.recovery_request
     def start(self,now,goal="DFU"):
+        if self.recovery_request is not None:return False
+        if goal=="Exit":
+            if not self._fresh(now) or len(self.rows)!=1 or self.active or self.exit_guide is not None:return False
+            ep=self.rows[0];known=self._known()
+            if not known or not ((ep.mode=="DFU" and self.confirmed) or (ep.mode=="Recovery" and self.recovery_confirmed)):return False
+            self.exit_guide=ExitGuide(ep.mode,self.product,known[2],known[1],known[0],now,self.current_continuity)
+            self.guide_mode="Exit";return True
+        if self.exit_guide is not None:return False
         if goal not in ("DFU","Recovery") or self.active or not self._fresh(now) or len(self.rows)!=1 or self.rows[0].mode=="DFU" or self.confirmed:return False
         if goal=="Recovery" and self.rows[0].mode!="Normal":return False
         family=self._layout()[1]
@@ -200,6 +230,10 @@ class Coach:
         # No manual skip; every step is advanced by timer or observation.
         return False
     def tick(self,now):
+        if self.recovery_request is not None:
+            self.recovery_request.tick(now);return
+        if self.exit_guide is not None:
+            self.exit_guide.tick(now);return
         if not self._fresh(now) or (self.transition_since is not None and now-self.transition_since>(65 if self.guide_mode=="Recovery" else 15)):
             self.reset();self.confirm.update([]);self.confirmed=False;self.confirm_recovery.update([]);self.recovery_confirmed=False
         elif self.active and self.black_deadline is not None and now>=self.black_deadline:
@@ -216,8 +250,17 @@ class Coach:
             self._enter(now)
     def view(self,now):
         self.tick(now)
-        def v(phase,title,mode="",asset=None,family=None,active=False,confirmed=False,can_start=False,unknown=False,instruction="",step=0,total=0,remaining=None,progress=0,can_next=False,highlight=(),ios_version=None,version_source=""):
-            return View(phase,title,mode,asset,family,active,confirmed,can_start,unknown,instruction,step,total,remaining,progress,can_next,highlight,ios_version if ios_version is not None else (self.ios_version if phase in ("detected","coaching","waiting","verifying","confirmed") else None),version_source or (self.version_source if phase in ("detected","coaching","waiting","verifying","confirmed") else ""),goal=self.guide_mode,can_start_recovery=bool(can_start and mode=="Normal" and family in (S,"iPhone 7","Home","iPad without Home","iPad with Home")),recovery_confirmed=bool(mode=="Recovery" and self.recovery_confirmed))
+        def v(phase,title,mode="",asset=None,family=None,active=False,confirmed=False,can_start=False,unknown=False,instruction="",step=0,total=0,remaining=None,progress=0,can_next=False,highlight=(),ios_version=None,version_source="",exit_confirmed=False):
+            return View(phase,title,mode,asset,family,active,confirmed,can_start,unknown,instruction,step,total,remaining,progress,can_next,highlight,ios_version if ios_version is not None else (self.ios_version if phase in ("detected","coaching","waiting","verifying","confirmed") else None),version_source or (self.version_source if phase in ("detected","coaching","waiting","verifying","confirmed") else ""),goal=self.guide_mode,can_start_recovery=bool(can_start and mode=="Normal" and family in (S,"iPhone 7","Home","iPad without Home","iPad with Home")),recovery_confirmed=bool(mode=="Recovery" and self.recovery_confirmed),can_exit=bool(self.exit_guide is None and family and not active and ((mode=="DFU" and self.confirmed) or (mode=="Recovery" and self.recovery_confirmed))),exit_confirmed=exit_confirmed)
+        if self.recovery_request is not None:
+            g=self.recovery_request;instruction=g.display(now)
+            phase="auto-failed" if g.failed else "auto-confirmed" if g.confirmed else "auto-recovery"
+            return v(phase,g.title,"Recovery" if g.confirmed else "Normal",g.asset,g.family,active=not(g.failed or g.confirmed),instruction=instruction,step=0,total=1,progress=100 if g.confirmed else 0)
+        if self.exit_guide is not None:
+            g=self.exit_guide;instruction,highlight,remaining,progress=g.display(now)
+            phase="exit-confirmed" if g.confirmed else "exit-failed" if g.failed else "preparing" if g.step<0 else "coaching"
+            mode="Normal" if g.confirmed or g.count else g.mode
+            return v(phase,g.title,mode,g.asset,g.family,active=not(g.failed or g.confirmed),instruction=instruction,step=max(0,g.step+1),total=len(g.steps),remaining=remaining,progress=progress,highlight=highlight,exit_confirmed=g.confirmed)
         if not self._fresh(now):
             return v("discovery","Looking for your device",instruction=self.error or "Waiting for a fresh USB observation...")
         if len(self.rows)==0 and (self.active or self.finished) and self.transition_since is not None:

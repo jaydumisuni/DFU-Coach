@@ -47,3 +47,7 @@ V18 is the current development snapshot. It adds separate DFU and Recovery guida
 See [HISTORY.md](HISTORY.md) for the actual preserved source snapshots and design evolution. Git history was reconstructed from stored development artifacts on 2026-12-30; the commit timestamps are reconstruction timestamps. Historical snapshots are not the supported current version. The published source replaces private workstation-specific tool locations with a portable configuration and normalizes early identity queries to non-pairing mode.
 
 Third-party dependencies retain their own licenses. No license grant for the project's source or branding is implied merely by public repository access.
+
+## Recovery and DFU exit
+
+A supported normal-mode device offers Recovery entry using either the physical-button guide or, after explicit confirmation, the standard Recovery request on an already-paired USB device. Exit Recovery and Exit DFU offer the physical restart sequences for the identified device family. The app confirms the destination USB mode with fresh observations rather than treating a command or countdown as completion. No restore or erase is included.

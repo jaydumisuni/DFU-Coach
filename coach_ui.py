@@ -274,7 +274,7 @@ def render(v,phase=0,hover=""):
     title=v.title
     title_height=wrap(d,title,x,94,270,20,WHITE,True,2)
     y=96+title_height+8
-    col=MINT if v.confirmed or (v.recovery_confirmed and not v.active) else CYAN
+    col=MINT if v.confirmed or v.exit_confirmed or (v.recovery_confirmed and not v.active) else CYAN
     im.alpha_composite(glass_surface(241,33,False,True,False,16),(x,y))
     pulse=.5+.5*math.sin(phase*1.6)
     glow=Image.new("RGBA",im.size);gd=ImageDraw.Draw(glow)
@@ -282,7 +282,7 @@ def render(v,phase=0,hover=""):
     gd.ellipse((cx-rr,cy-rr,cx+rr,cy+rr),fill=(*col,round(45+35*pulse)))
     im.alpha_composite(glow.filter(ImageFilter.GaussianBlur(4)))
     d.ellipse((x+12,y+11,x+22,y+21),fill=mix(col,WHITE,.12*pulse))
-    status=("USB disconnected" if v.goal=="Recovery" else "USB transitioning") if v.phase=="transition" else "DFU confirmed" if v.confirmed else "DFU detected" if v.mode=="DFU" else "Recovery confirmed" if v.recovery_confirmed and not v.active else "USB detected \xb7 "+v.mode
+    status=("Recovery confirmed" if v.phase=="auto-confirmed" else "Recovery requested" if v.phase=="auto-recovery" else "Recovery unavailable") if v.phase.startswith("auto-") else ("Normal confirmed" if v.exit_confirmed else "Normal detected" if v.mode=="Normal" else "Exiting "+v.mode) if v.goal=="Exit" else ("USB disconnected" if v.goal=="Recovery" else "USB transitioning") if v.phase=="transition" else "DFU confirmed" if v.confirmed else "DFU detected" if v.mode=="DFU" else "Recovery confirmed" if v.recovery_confirmed and not v.active else "USB detected \xb7 "+v.mode
     d.text((x+31,y+16),status,font=font(13,True),fill=WHITE,anchor="lm")
     version_text=("iOS "+v.ios_version+(" \xb7 last seen" if v.version_source=="last verified" else "")) if v.ios_version else ("USB transition \xb7 guide retained" if v.phase=="transition" else "iOS: not reported")
     d.text((x,y+38),version_text,font=font(11),fill=(162,186,215))
@@ -290,11 +290,18 @@ def render(v,phase=0,hover=""):
         d.text((570,y+44),"Show more  \u203a",font=font(11,True),fill=CYAN,anchor="rm")
         targets["more"]=(478,y+34,572,y+59)
     iy=y+55
+    if v.phase in ("auto-recovery","auto-confirmed","auto-failed"):
+        color=MINT if v.phase=="auto-confirmed" else CYAN
+        wrap(d,v.instruction,x,iy,267,16,color,False,5)
+        if v.phase=="auto-recovery":
+            d.text((x,310),"Watching USB mode",font=font(13,True),fill=CYAN)
+        else:button("reset",(x,340,570,377),"Done" if v.phase=="auto-confirmed" else "Back to guide")
+        return im,targets
     if v.active:
         preparing=v.phase=="preparing" or (v.goal=="Recovery" and v.step==0)
-        d.text((x,iy),("RECOVERY \xb7 GET READY" if preparing else "RECOVERY \xb7 STEP %d / %d"%(v.step,v.total)) if v.goal=="Recovery" else ("GET READY" if v.phase=="preparing" else "STEP %d / %d"%(v.step,v.total)),font=font(11,True),fill=CYAN)
+        d.text((x,iy),("EXIT \xb7 GET READY" if preparing else "EXIT \xb7 STEP %d / %d"%(v.step,v.total)) if v.goal=="Exit" else ("RECOVERY \xb7 GET READY" if preparing else "RECOVERY \xb7 STEP %d / %d"%(v.step,v.total)) if v.goal=="Recovery" else ("GET READY" if v.phase=="preparing" else "STEP %d / %d"%(v.step,v.total)),font=font(11,True),fill=CYAN)
         wrap(d,v.instruction,x,iy+17,267,14,WHITE,False,3)
-        clock=(("Waiting for USB disconnect" if v.step==1 and not (v.family or "").startswith("iPad") else "Waiting for Recovery USB") if v.goal=="Recovery" else ("Waiting for DFU" if v.phase=="transition" else "Watching USB transition")) if v.remaining is None else "%0.1f sec remaining"%v.remaining
+        clock=("Waiting for Normal USB" if v.goal=="Exit" else ("Waiting for USB disconnect" if v.step==1 and not (v.family or "").startswith("iPad") else "Waiting for Recovery USB") if v.goal=="Recovery" else ("Waiting for DFU" if v.phase=="transition" else "Watching USB transition")) if v.remaining is None else "%0.1f sec remaining"%v.remaining
         if preparing:
             d.text((x,291),"Starting automatically",font=font(14,True),fill=CYAN)
         elif v.remaining is None:
@@ -308,16 +315,22 @@ def render(v,phase=0,hover=""):
         else:
             d.text((x,357),"Get in position" if preparing else ("Follow the instructions" if v.goal=="Recovery" and not v.highlight else "Follow the gesture"),font=font(12),fill=MUTED,anchor="lm")
         button("reset",(438,340,570,377),"Restart")
-    elif v.confirmed:
+    elif v.confirmed or v.exit_confirmed:
         wrap(d,v.instruction,x,iy,260,16,MINT,False,5)
-        button("reset",(x,340,570,377),"Close guide")
+        if v.can_exit and v.mode=="DFU":
+            button("exit",(x,340,430,379),"Exit DFU")
+            button("reset",(438,340,570,379),"Close")
+        else:button("reset",(x,340,570,377),"Close guide")
     else:
         wrap(d,v.instruction,x,iy,267,16,MUTED,False,5)
         if v.unknown:
             d.text((x,308),"Automatic identification",font=font(12,True),fill=CYAN)
-        if v.phase in ("detected","waiting") and v.can_start:
+        if v.phase=="exit-failed":
+            button("reset",(x,340,570,377),"Close guide")
+        elif v.phase in ("detected","waiting") and v.can_start:
             button("dfu",(x,340,430,379),"DFU",v.can_start)
-            button("recovery",(438,340,570,379),"Recovery",v.can_start_recovery)
+            if v.can_exit and v.mode=="Recovery":button("exit",(438,340,570,379),"Exit Recovery")
+            else:button("recovery",(438,340,570,379),"Recovery",v.can_start_recovery)
     return im,targets
 
 def centered_geometry(workarea,width=W,height=H):
@@ -426,7 +439,7 @@ def gui():
     canvas.pack(fill="both",expand=True)
     image_id=canvas.create_image(0,0,anchor="nw")
     q=Queue(maxsize=1);stop=threading.Event();more_event=threading.Event();details_queue=Queue();s=Coach();ui={"targets":{},"hover":"","drag":None,"photo":None,"min":False,"last_phase":None,"last_image":None,"fade_from":None,"fade_start":0.}
-    jobs=Queue(maxsize=1);results=Queue()
+    jobs=Queue(maxsize=1);results=Queue();recovery_results=Queue()
     def offer_latest(queue,value):
         try:queue.put_nowait(value)
         except __import__("queue").Full:
@@ -488,13 +501,29 @@ def gui():
         v=s.view(time.monotonic())
         if v.active or len(s.rows)!=1:return
         ui["details_open"]=True;ui["details_extra"]={};ui["detail_identity"]=(s.rows[0].identity,s.rows[0].mode);more_event.set()
+    def choose_recovery(now):
+        from tkinter import messagebox
+        if len(s.rows)!=1 or s.rows[0].mode!="Normal" or not s.view(now).can_start_recovery:return
+        chosen=(s.rows[0],s.product,s.current_continuity)
+        answer=messagebox.askyesnocancel("Enter Recovery","Restart the connected device into Recovery? No restore or erase is performed.\n\nYes: automatic (already trusted USB device).\nNo: physical-button guide.\nCancel: do nothing.",parent=root)
+        now=time.monotonic()
+        if answer is None or len(s.rows)!=1 or (s.rows[0],s.product,s.current_continuity)!=chosen:return
+        if answer is False:s.start(now,"Recovery");return
+        g=s.start_auto_recovery(now)
+        if g is None:return
+        def work():
+            status=core.request_recovery_for(g.endpoint,g.product,True,lambda:not stop.is_set() and s.recovery_request is g and not g.failed and not g.confirmed)
+            recovery_results.put((g,status))
+        threading.Thread(target=work,daemon=True).start()
     def hit(e):
         return next((k for k,(x,y,X,Y) in ui["targets"].items() if x<=e.x<=X and y<=e.y<=Y),"")
     def click(e):
         k=hit(e);now=time.monotonic()
         if k=="close":close()
         elif k=="min":minimize()
-        elif k in ("dfu","recovery"):s.start(now,"DFU" if k=="dfu" else "Recovery")
+        elif k=="dfu":s.start(now,"DFU")
+        elif k=="recovery":choose_recovery(now)
+        elif k=="exit":s.start(now,"Exit")
         elif k=="next":s.next(now)
         elif k=="more":show_more()
         elif k in ("close_details","done_details"):close_details()
@@ -510,6 +539,11 @@ def gui():
     def tick():
         try:
             while True:s.observe(*q.get_nowait())
+        except Empty:pass
+        try:
+            while True:
+                g,status=recovery_results.get_nowait()
+                if s.recovery_request is g:g.result(status)
         except Empty:pass
         try:
             while True:
@@ -569,6 +603,15 @@ def fixture_frames(out):
         if product!="iPad12,1":
             save(stem+"-recovery-step2",s,7.5);save(stem+"-recovery-step3",s,9)
         s=Coach();s.observe([core.Endpoint("tablet","Recovery","Apple")],product,1,1);s.start(1,"DFU");save(stem+"-dfu-step1",s,6)
+
+
+    for mode in ("Recovery","DFU"):
+        s=Coach();s.observe([core.Endpoint("exit",mode,"Apple")],"iPhone14,4",1,1);s.observe([core.Endpoint("exit",mode,"Apple")],"iPhone14,4",2,2)
+        save("39-exit-"+mode+"-ready",s,2);s.start(2,"Exit");save("39-exit-"+mode+"-prep",s,2);save("39-exit-"+mode+"-first",s,7)
+        s.observe([core.Endpoint("normal","Normal","Apple")],"iPhone14,4",3,8);s.observe([core.Endpoint("normal","Normal","Apple")],"iPhone14,4",4,9);save("39-exit-"+mode+"-normal",s,9)
+    s=Coach();s.observe([core.Endpoint("a","Normal","Apple")],"iPhone14,4",1,1);g=s.start_auto_recovery(1);save("40-auto-request",s,1);g.result("requested")
+    s.observe([core.Endpoint("r","Recovery","Apple")],"iPhone14,4",2,2);s.observe([core.Endpoint("r","Recovery","Apple")],"iPhone14,4",3,3);save("40-auto-confirmed",s,3)
+    s=Coach();s.observe([core.Endpoint("a","Normal","Apple")],"iPhone14,4",1,1);g=s.start_auto_recovery(1);g.result("manual");save("40-auto-fallback",s,1)
 
 
 
