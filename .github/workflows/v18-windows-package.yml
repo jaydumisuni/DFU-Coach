@@ -40,9 +40,9 @@ jobs:
               assert s.testzip() is None
               names=s.namelist()
               assert all(not pathlib.PurePosixPath(n).is_absolute() and '..' not in pathlib.PurePosixPath(n).parts for n in names)
-              source_checks=dict((n,h) for h,n in (line.split() for line in s.read('SOURCE-SHA256SUMS.txt').decode().splitlines() if line.strip()))
+              source_checks=dict((n[1:] if n.startswith('*') else n,h) for h,n in (line.split() for line in s.read('SOURCE-SHA256SUMS.txt').decode().splitlines() if line.strip()))
               expected={f'mingw-w64-{n}-{v}.src.tar.zst' for n,v in versions.items()}
-              assert set(source_checks)==expected
+              assert set(source_checks)==expected,(sorted(source_checks),sorted(expected))
               assert s.read('THIRD_PARTY_NOTICES.md')==pathlib.Path('THIRD_PARTY_NOTICES.md').read_bytes()
               pathlib.Path('source-audit').mkdir()
               for n,v in versions.items():
