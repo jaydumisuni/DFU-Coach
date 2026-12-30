@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+build/
+dist/
+*.spec
+*.exe
+*.dll
+apple/
+DFU-OBSERVATION.json
+.env
+*.log

@@ -1,0 +1,9 @@
+# Development history
+
+Reconstructed on 2026-12-30. Early design iterations are actual design previews, not fabricated source releases. Public copies omit private local paths, provider binaries, hardware identifiers, logs and private project references. Earlier normal-mode lookups were normalized to non-pairing mode. Historical snapshots are not supported current builds.
+
+## V1: standalone DFU coaching prototype
+
+Initial Tkinter coach, USB-mode classification, model grouping and two-observation DFU confirmation. The preserved original source is the starting point.
+
+Reconstruction fixture verification: 8 tests passed.
