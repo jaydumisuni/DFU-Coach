@@ -41,3 +41,9 @@ Reconstruction fixture verification: 28 tests passed.
 Center the compact desktop window using the primary work area.
 
 Reconstruction fixture verification: 31 tests passed.
+
+## V8: begin timed guidance on Start
+
+Remove the extra readiness click for timed hold sequences.
+
+Reconstruction fixture verification: 33 tests passed.

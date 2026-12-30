@@ -128,7 +128,10 @@ def render(v,phase=0,hover=""):
                 elif h=="side":
                     d.rounded_rectangle((x+a.width-15,y+85,x+a.width-4,y+119),4,outline=CYAN,width=2)
                 elif h=="home" and v.asset.startswith("home"):
-                    d.ellipse((x+a.width//2-11,y+252,x+a.width//2+11,y+274),outline=CYAN,width=2)
+                    cx=x+round(a.width*.64);cy=y+round(a.height*.712)
+                    d.ellipse((cx-10,cy-11,cx+10,cy+11),outline=CYAN,width=2)
+                elif h=="power" and v.asset.startswith("home"):
+                    d.rounded_rectangle((x+round(a.width*.48),y+4,x+round(a.width*.80),y+12),4,outline=CYAN,width=2)
     else:
         d=ImageDraw.Draw(im);centered(d,"USB",186,24,True,x=144,fill=CYAN)
         centered(d,"Reconnectingâ€¦" if v.phase=="transition" else "Device connected",220,12,x=144,fill=MUTED)
@@ -146,8 +149,8 @@ def render(v,phase=0,hover=""):
     if v.active:
         d.text((x,iy),"STEP %d / %d"%(v.step,v.total),font=font(11,True),fill=CYAN)
         wrap(d,v.instruction,x,iy+20,267,15,WHITE,False,4)
-        clock="Next when ready" if v.remaining is None else "%0.1f s"%v.remaining
-        d.text((x,292),clock,font=font(16,True),fill=CYAN)
+        clock="Next when ready" if v.remaining is None else "%0.1f sec remaining"%v.remaining
+        d.text((x,289),clock,font=font(16 if v.remaining is None else 20,True),fill=CYAN)
         d.rounded_rectangle((x,319,570,325),3,fill=(35,53,75))
         if v.progress:d.rounded_rectangle((x,319,x+max(6,270*v.progress/100),325),3,fill=CYAN)
         button("next",(x,340,x+126,377),"Next",v.can_next)
@@ -281,6 +284,7 @@ def fixture_frames(out):
         s=Coach();s.observe([core.Endpoint("A","Normal","Apple")],code,1,1);save(n,s,1)
     s=Coach();s.observe([core.Endpoint("A","Normal","Apple")],"iPhone10,3",1,1);s.start(1);s.next(1);save("05-coaching",s,1)
     s=Coach();s.observe([core.Endpoint("B","DFU","Apple")],"iPhone10,3",1,1);s.observe([core.Endpoint("B","DFU","Apple")],"iPhone10,3",2,3);save("06-confirmed-fixture",s,3)
+    s=Coach();s.observe([core.Endpoint("C","Recovery","Apple")],"iPhone8,4",1,1);s.start(1);save("07-se-hold",s,1);s.observe([core.Endpoint("C","Recovery","Apple")],"iPhone8,4",2,11);save("08-se-release",s,11)
 
 
 def native_shape_proof(out):

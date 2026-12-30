@@ -105,6 +105,8 @@ class Coach:
         family=self._layout()[1]
         if not family:return False
         steps=core.guide_for(family)
+        # Clicking Start is the readiness confirmation; do not hide the hold timer behind another click.
+        if steps and steps[0][1] is None and steps[0][0].startswith("Keep USB"):steps=steps[1:]
         if not steps:return False
         self.steps=steps; self.active=True; self.finished=False;self.i=0;self._enter(now)
         return True
