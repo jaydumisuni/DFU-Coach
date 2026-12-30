@@ -15,3 +15,7 @@ Compact branded glass window and timer/step layout. Preview(s): [glass-first.jpg
 ## V2: phone-first visual direction
 
 Phone illustration, connection/discovery concept and animated-loading exploration. Preview(s): [v2-phone-first.jpg](docs/design/v2-phone-first.jpg), [v2-loading.jpg](docs/design/v2-loading.jpg). These are resized copies of the original design renders, not live hardware screenshots.
+
+## V3: depth and button visualization
+
+Perspective phone rendering and more visible press/hold guidance. Preview(s): [v3-depth.jpg](docs/design/v3-depth.jpg). These are resized copies of the original design renders, not live hardware screenshots.
