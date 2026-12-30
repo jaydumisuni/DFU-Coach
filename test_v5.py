@@ -27,13 +27,13 @@ class V5Tests(unittest.TestCase):
             s=Coach()
             s.observe([self.ep()],code,1,1)
             self.assertEqual((s.view(1).asset,s.view(1).family),('home-button-phone.png',family))
-    def test_unknown_explicit_layout(self):
+    def test_unknown_waits_for_automatic_model(self):
         self.observe([self.ep()],None)
         self.assertIsNone(self.s.view(1).asset)
         self.assertFalse(self.s.start(1))
-        self.assertTrue(self.s.choose('iPhone 8 / SE (2nd/3rd gen)',1))
-        self.assertEqual(self.s.view(1).asset,'home-button-phone.png')
-        self.assertTrue(self.s.start(1))
+        self.observe([self.ep()],"iPhone12,8",2,3)
+        self.assertEqual(self.s.view(3).asset,"home-button-phone.png")
+        self.assertTrue(self.s.start(3))
     def test_ipad_does_not_render_phone(self):
         self.observe([self.ep()],'iPad13,1')
         self.assertIsNone(self.s.view(1).asset)
@@ -60,8 +60,7 @@ class V5Tests(unittest.TestCase):
         self.assertFalse(self.s.view(5).confirmed)
         self.assertIsNone(self.s.view(5).asset)
     def test_replacement_invalidates_manual_selection(self):
-        self.observe([self.ep()],None)
-        self.s.choose('iPhone 7',1)
+        self.observe([self.ep()],"iPhone9,1")
         self.assertTrue(self.s.start(1))
         self.observe([self.ep(id='B')],None,2,3)
         self.assertFalse(self.s.view(3).active)

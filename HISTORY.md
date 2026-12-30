@@ -29,3 +29,9 @@ Refined device illustration and polished lighting direction. Preview(s): [v4-cry
 Separated the coach state, UI renderer and device discovery. Phone appears only after identification.
 
 Reconstruction fixture verification: 23 tests passed.
+
+## V6: automatic model identification
+
+Read-only Apple model projection and automatic family selection.
+
+Reconstruction fixture verification: 28 tests passed.

@@ -88,26 +88,28 @@ def scan_windows():
     exe=Path(os.environ.get("SystemRoot",r"C:\Windows"))/"System32"/"WindowsPowerShell"/"v1.0"/"powershell.exe"
     return parse_usb(json.loads(_run([str(exe),"-NoProfile","-NonInteractive","-Command",_PS])))
 def model_for(ep):
-    # Fixed read-only query only. Portable fallback remains truthful if provider absent.
+    from xray_apple_identity import query_product
     local=Path(sys.executable).parent if getattr(sys,"frozen",False) else Path(__file__).resolve().parent
     roots=[local/"apple"]
     configured=os.environ.get("DFU_COACH_APPLE_TOOLS")
     if configured:roots.append(Path(configured))
-    name="ideviceinfo.exe" if ep.mode=="Normal" else "irecovery.exe"
-    args=["-s","-k","ProductType"] if ep.mode=="Normal" else ["-q"]
     for root in roots:
-        path=root/name
-        if path.is_file():
-            try:return extract_product(_run([str(path),*args],6))
-            except (OSError,subprocess.SubprocessError,RuntimeError):return None
+        try:
+            product=query_product(ep.mode,root,_run)
+            if product:return product
+        except (OSError,subprocess.SubprocessError,RuntimeError):continue
     return None
+
 
 def gui():
     from coach_ui import gui as show_v5
     show_v5()
 
 if __name__=="__main__":
-    if "--render-fixtures" in sys.argv:
+    if "--native-shape-proof" in sys.argv:
+        from coach_ui import native_shape_proof
+        native_shape_proof(sys.argv[sys.argv.index("--native-shape-proof")+1])
+    elif "--render-fixtures" in sys.argv:
         from coach_ui import fixture_frames
         fixture_frames(sys.argv[sys.argv.index("--render-fixtures")+1])
     elif "--observe-only" in sys.argv:

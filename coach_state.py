@@ -80,7 +80,7 @@ class Coach:
         return KNOWN.get(self.product)
     def _layout(self):
         if self._known():return self._known()[1:]
-        return CHOICES.get(self.selected,(None,None))
+        return (None,None)
     def reset(self):
         self.active=False; self.steps=[]; self.i=0; self.deadline=None; self.finished=False; self.transition_since=None
     def observe(self,rows,product,seq,ts,error=None):
@@ -100,10 +100,6 @@ class Coach:
         self.confirmed=self.confirm.update(rows)
         if self.confirmed:self.reset()
         elif len(rows)!=1 or error:self.reset()
-    def choose(self,selection,now):
-        if not self._fresh(now) or len(self.rows)!=1 or self._known() or selection not in CHOICES:return False
-        self.selected=selection
-        return True
     def start(self,now):
         if not self._fresh(now) or len(self.rows)!=1 or self.rows[0].mode=="DFU" or self.confirmed:return False
         family=self._layout()[1]
@@ -147,4 +143,4 @@ class Coach:
             progress=min(99,int(100*(self.i+(1-left/duration if duration and left is not None else 0))/len(self.steps)))
             return v("coaching",title,ep.mode,asset,family,True,instruction=txt,step=self.i+1,total=len(self.steps),remaining=left,progress=progress,can_next=duration is None,highlight=hi)
         if self.finished:return v("waiting",title,ep.mode,asset,family,can_start=True,instruction="Guide finished. Waiting for USB DFU detection. If not detected, restart.",progress=99)
-        return v("detected",title,ep.mode,asset,family,can_start=bool(family),unknown=not bool(known),instruction="Follow the on-screen steps." if family else "Choose the actual button layout to continue.")
+        return v("detected",title,ep.mode,asset,family,can_start=bool(family),unknown=not bool(known),instruction="Follow the on-screen steps." if family else "Identifying device automaticallyâ€¦ Reconnect if identification does not complete.")

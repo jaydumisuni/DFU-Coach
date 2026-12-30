@@ -4,7 +4,7 @@ from pathlib import Path
 from PIL import Image,ImageDraw,ImageFont,ImageFilter
 import math, os, sys, time, threading
 from queue import Queue, Empty
-from coach_state import Coach,CHOICES
+from coach_state import Coach
 import dfu_coach as core
 
 W,H=596,413
@@ -158,10 +158,28 @@ def render(v,phase=0,hover=""):
     else:
         wrap(d,v.instruction,x,iy,267,16,MUTED,False,5)
         if v.unknown:
-            button("layout",(x,295,570,326),"Choose button layout")
-        if v.phase in ("detected","waiting"):
+            d.text((x,308),"Automatic identification",font=font(12,True),fill=CYAN)
+        if v.phase in ("detected","waiting") and v.can_start:
             button("start",(x,340,570,379),"Start coaching" if v.phase=="detected" else "Restart guide",v.can_start)
     return im,targets
+
+def trim_native_corners(root):
+    if os.name!="nt":return False
+    import ctypes
+    from ctypes import wintypes as wt
+    u=ctypes.WinDLL("user32",use_last_error=True);g=ctypes.WinDLL("gdi32",use_last_error=True)
+    u.GetAncestor.argtypes=[wt.HWND,wt.UINT];u.GetAncestor.restype=wt.HWND
+    u.GetWindowRect.argtypes=[wt.HWND,ctypes.POINTER(wt.RECT)];u.GetWindowRect.restype=wt.BOOL
+    g.CreateRoundRectRgn.argtypes=[ctypes.c_int]*6;g.CreateRoundRectRgn.restype=wt.HANDLE
+    u.SetWindowRgn.argtypes=[wt.HWND,wt.HANDLE,wt.BOOL];u.SetWindowRgn.restype=ctypes.c_int
+    g.DeleteObject.argtypes=[wt.HANDLE];g.DeleteObject.restype=wt.BOOL
+    hwnd=u.GetAncestor(root.winfo_id(),2) or root.winfo_id();r=wt.RECT()
+    if not u.GetWindowRect(hwnd,ctypes.byref(r)):return False
+    w,h=r.right-r.left,r.bottom-r.top
+    region=g.CreateRoundRectRgn(0,0,w+1,h+1,29,29)
+    if not region:return False
+    if not u.SetWindowRgn(hwnd,region,True):g.DeleteObject(region);return False
+    return True
 
 def gui():
     import tkinter as tk
@@ -172,19 +190,20 @@ def gui():
     # Subtle transparency, not a claim of Windows compositor blur.
     try:root.attributes("-alpha",.97)
     except tk.TclError:pass
-    try:root.iconphoto(True,ImageTk.PhotoImage(pic("canonical-favicon.png",48)))
+    try:root.iconphoto(True,ImageTk.PhotoImage(pic("dfu-icon.png",48)))
     except tk.TclError:pass
+    def trim_corners():trim_native_corners(root)
     canvas=tk.Canvas(root,width=W,height=H,highlightthickness=0,bd=0,bg="#0b1829")
     canvas.pack(fill="both",expand=True)
     image_id=canvas.create_image(0,0,anchor="nw")
     q=Queue(maxsize=1);stop=threading.Event();s=Coach();ui={"targets":{},"hover":"","drag":None,"photo":None,"min":False}
     def worker():
-        key=None;product=None;seq=0
+        key=None;product=None;seq=0;last_try=0.
         while not stop.is_set():
             try:
                 rows=core.scan_windows();ts=time.monotonic();new=(rows[0].identity,rows[0].mode) if len(rows)==1 else None
-                if new!=key:
-                    key=new;product=core.model_for(rows[0]) if key else None
+                if new!=key or (new is not None and product is None and ts-last_try>=3):
+                    key=new;last_try=ts;product=core.model_for(rows[0]) if key else None
                     # Confirm model lookup still pertains to the currently selected endpoint.
                     if key and product:
                         check=core.scan_windows();ts=time.monotonic()
@@ -208,12 +227,7 @@ def gui():
         ui["min"]=True;root.overrideredirect(False);root.iconify()
     def restore(event):
         if ui["min"] and root.state()=="normal":
-            ui["min"]=False;root.after_idle(lambda:root.overrideredirect(True))
-    def menu(e):
-        m=tk.Menu(root,tearoff=False,bg="#132b47",fg="#eff7ff",activebackground="#305978")
-        for choice in CHOICES:
-            m.add_command(label=choice,command=lambda c=choice:s.choose(c,time.monotonic()))
-        m.tk_popup(e.x_root,e.y_root)
+            ui["min"]=False;root.after_idle(lambda:(root.overrideredirect(True),root.after(100,trim_corners)))
     def hit(e):
         return next((k for k,(x,y,X,Y) in ui["targets"].items() if x<=e.x<=X and y<=e.y<=Y),"")
     def click(e):
@@ -225,7 +239,6 @@ def gui():
         elif k=="reset":
             if s.view(now).confirmed:close()
             else:s.reset()
-        elif k=="layout":menu(e)
         elif e.y<73:ui["drag"]=(e.x_root-root.winfo_x(),e.y_root-root.winfo_y())
     def move(e):
         ui["hover"]=hit(e);canvas.configure(cursor="hand2" if ui["hover"] else "")
@@ -241,7 +254,7 @@ def gui():
         root.after(100,tick)
     canvas.bind("<Button-1>",click);canvas.bind("<Motion>",move);canvas.bind("<B1-Motion>",drag);canvas.bind("<ButtonRelease-1>",lambda e:ui.update(drag=None))
     root.bind("<Map>",restore);root.bind("<Escape>",lambda e:close());root.bind("<Return>",lambda e:s.next(time.monotonic()) if s.active else s.start(time.monotonic()))
-    root.protocol("WM_DELETE_WINDOW",close);threading.Thread(target=worker,daemon=True).start();root.after(100,tick);root.mainloop()
+    root.protocol("WM_DELETE_WINDOW",close);threading.Thread(target=worker,daemon=True).start();root.after(100,trim_corners);root.after(100,tick);root.mainloop()
 
 def fixture_frames(out):
     out=Path(out);out.mkdir(parents=True,exist_ok=False)
@@ -252,3 +265,27 @@ def fixture_frames(out):
         s=Coach();s.observe([core.Endpoint("A","Normal","Apple")],code,1,1);save(n,s,1)
     s=Coach();s.observe([core.Endpoint("A","Normal","Apple")],"iPhone10,3",1,1);s.start(1);s.next(1);save("05-coaching",s,1)
     s=Coach();s.observe([core.Endpoint("B","DFU","Apple")],"iPhone10,3",1,1);s.observe([core.Endpoint("B","DFU","Apple")],"iPhone10,3",2,3);save("06-confirmed-fixture",s,3)
+
+
+def native_shape_proof(out):
+    import tkinter as tk
+    import ctypes,json
+    from ctypes import wintypes as wt
+    root=tk.Tk();root.withdraw();root.overrideredirect(True)
+    root.geometry(f"{W}x{H}");root.update_idletasks()
+    try:
+        if not trim_native_corners(root):raise RuntimeError("Native window region unavailable")
+        u=ctypes.WinDLL("user32",use_last_error=True);g=ctypes.WinDLL("gdi32",use_last_error=True)
+        u.GetAncestor.argtypes=[wt.HWND,wt.UINT];u.GetAncestor.restype=wt.HWND
+        u.GetWindowRgn.argtypes=[wt.HWND,wt.HANDLE];u.GetWindowRgn.restype=ctypes.c_int
+        g.CreateRectRgn.argtypes=[ctypes.c_int]*4;g.CreateRectRgn.restype=wt.HANDLE
+        g.PtInRegion.argtypes=[wt.HANDLE,ctypes.c_int,ctypes.c_int];g.PtInRegion.restype=wt.BOOL
+        g.GetRgnBox.argtypes=[wt.HANDLE,ctypes.POINTER(wt.RECT)];g.GetRgnBox.restype=ctypes.c_int
+        g.DeleteObject.argtypes=[wt.HANDLE];g.DeleteObject.restype=wt.BOOL
+        hwnd=u.GetAncestor(root.winfo_id(),2) or root.winfo_id();rgn=g.CreateRectRgn(0,0,1,1)
+        try:
+            kind=u.GetWindowRgn(hwnd,rgn);r=wt.RECT();g.GetRgnBox(rgn,ctypes.byref(r))
+            result={"kind":kind,"bounds":[r.left,r.top,r.right,r.bottom],"center":bool(g.PtInRegion(rgn,(r.right-r.left)//2,(r.bottom-r.top)//2)),"corners":[bool(g.PtInRegion(rgn,x,y)) for x,y in [(0,0),(r.right-1,0),(0,r.bottom-1),(r.right-1,r.bottom-1)]]}
+            Path(out).open("x",encoding="utf-8").write(json.dumps(result))
+        finally:g.DeleteObject(rgn)
+    finally:root.destroy()
