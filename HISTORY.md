@@ -105,3 +105,7 @@ Reconstruction fixture verification: 64 tests passed.
 ## Document public setup, verification limits and development provenance
 
 Add portable setup/build guidance, current preview and provenance for historical design renders.
+
+## V18: separate DFU and Recovery guides
+
+Added sibling DFU and Recovery controls, model-specific physical power-off/cable-reconnect guidance, retention across an expected USB absence, and fresh USB-based confirmation. No device command is sent. 76 fixture tests passed on both machines; 39 native-rendered screens were verified. Physical Recovery test remains outstanding.

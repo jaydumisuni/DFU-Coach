@@ -40,7 +40,7 @@ python -m PyInstaller --onefile --windowed --name "DFU Coach" --add-data "assets
 
 ## Current state
 
-V17 is the current development snapshot. The local qualification passed 64 fixture tests on Linux and Windows and 27 native-rendered screens, including taskbar style verification. The older iPhone SE was physically observed entering DFU; modern iPhone physical entry still needs qualification. Exact installed iOS version in Recovery and DFU is not yet independently established where the documented read-only interface does not provide it. A version last verified in normal mode may be shown with its source when device continuity is established.
+V18 is the current development snapshot. It adds separate DFU and Recovery guidance buttons and a physical Recovery shortcut that keeps instructions visible across the expected USB disconnect. Recovery is confirmed only by two fresh matching USB observations. The local qualification passed 76 fixture tests on Linux and Windows and 39 native-rendered screens, including taskbar style verification. The older iPhone SE was physically observed entering DFU; modern iPhone DFU and the new Recovery shortcut still need physical qualification. The [V17 public preview](https://github.com/jaydumisuni/DFU-Coach/releases/tag/v17) remains available. Exact installed iOS version in Recovery and DFU is not yet independently established where the documented read-only interface does not provide it. A version last verified in normal mode may be shown with its source when device continuity is established.
 
 ## History
 

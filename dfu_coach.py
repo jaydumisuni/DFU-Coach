@@ -27,9 +27,9 @@ def parse_usb(rows):
     return list(unique.values())
 
 class Confirmation:
-    def __init__(self): self.last=None; self.count=0
+    def __init__(self,mode="DFU"): self.last=None; self.count=0; self.mode=mode
     def update(self,rows):
-        if len(rows)!=1 or rows[0].mode!="DFU":
+        if len(rows)!=1 or rows[0].mode!=self.mode:
             self.last=None; self.count=0; return False
         key=rows[0].identity
         self.count=self.count+1 if self.last==key else 1
@@ -72,6 +72,17 @@ def guide_for(family):
     if family in ("Home","iPad with Home"):
         return [("Hold Home and Power together.",10),("Release Power; keep holding Home.",10)]
     return []
+
+# Physical-button entry only, adapted from Apple Support 118430, "Turn off your
+# iPhone" and "Put your device in recovery mode." No reset or restore steps.
+# https://support.apple.com/en-us/118430
+def recovery_guide_for(family):
+    button={"Face ID / iPhone 8+":"Side","iPhone 7":"Volume Down","Home":"Home"}.get(family)
+    if button is None:return []
+    return [
+        ("Unplug USB and turn off your iPhone.",None),
+        (f"Once off, plug in holding {button}. Release at cable/computer screen.",None),
+    ]
 
 _PS=r"""
 $ErrorActionPreference='Stop'

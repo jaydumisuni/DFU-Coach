@@ -176,7 +176,7 @@ def draw_finger(im,mx,my,angle,action,phase,remaining,length=76):
     im.alpha_composite(layer.crop((2,75,280,405)),(2,75))
 
 def prep_countdown(v):
-    return min(5,max(1,math.ceil(v.remaining))) if v.phase=="preparing" and v.remaining is not None else None
+    return min(5,max(1,math.ceil(v.remaining))) if (v.phase=="preparing" or (v.goal=="Recovery" and v.active and v.step==0)) and v.remaining is not None else None
 
 def render(v,phase=0,hover=""):
     im=backdrop().copy(); d=ImageDraw.Draw(im); targets={}
@@ -185,7 +185,7 @@ def render(v,phase=0,hover=""):
     d.text((75,33),"DFU COACH",font=font(22,True),fill=WHITE)
     d.line((18,73,W-18,73),fill=(56,79,106),width=1)
     def button(key,box,label,enabled=True):
-        x,y,X,Y=box;primary=key in ("start","next") and enabled
+        x,y,X,Y=box;primary=key in ("dfu","recovery","next") and enabled
         if primary:
             glow=Image.new("RGBA",im.size);g=ImageDraw.Draw(glow)
             g.rounded_rectangle((x+2,y+2,X-2,Y-2),10,fill=(42,130,191,55))
@@ -254,7 +254,7 @@ def render(v,phase=0,hover=""):
     title=v.title
     title_height=wrap(d,title,x,94,270,20,WHITE,True,2)
     y=96+title_height+8
-    col=MINT if v.confirmed else CYAN
+    col=MINT if v.confirmed or (v.recovery_confirmed and not v.active) else CYAN
     im.alpha_composite(glass_surface(241,33,False,True,False,16),(x,y))
     pulse=.5+.5*math.sin(phase*1.6)
     glow=Image.new("RGBA",im.size);gd=ImageDraw.Draw(glow)
@@ -262,7 +262,7 @@ def render(v,phase=0,hover=""):
     gd.ellipse((cx-rr,cy-rr,cx+rr,cy+rr),fill=(*col,round(45+35*pulse)))
     im.alpha_composite(glow.filter(ImageFilter.GaussianBlur(4)))
     d.ellipse((x+12,y+11,x+22,y+21),fill=mix(col,WHITE,.12*pulse))
-    status="USB transitioning" if v.phase=="transition" else "DFU confirmed" if v.confirmed else "DFU detected" if v.mode=="DFU" else "USB detected Â· "+v.mode
+    status=("USB disconnected" if v.goal=="Recovery" else "USB transitioning") if v.phase=="transition" else "DFU confirmed" if v.confirmed else "DFU detected" if v.mode=="DFU" else "Recovery confirmed" if v.recovery_confirmed and not v.active else "USB detected Â· "+v.mode
     d.text((x+31,y+16),status,font=font(13,True),fill=WHITE,anchor="lm")
     version_text=("iOS "+v.ios_version+(" Â· last seen" if v.version_source=="last verified" else "")) if v.ios_version else ("USB transition Â· guide retained" if v.phase=="transition" else "iOS: not reported")
     d.text((x,y+38),version_text,font=font(11),fill=(162,186,215))
@@ -271,10 +271,11 @@ def render(v,phase=0,hover=""):
         targets["more"]=(478,y+34,572,y+59)
     iy=y+55
     if v.active:
-        d.text((x,iy),"GET READY" if v.phase=="preparing" else "STEP %d / %d"%(v.step,v.total),font=font(11,True),fill=CYAN)
+        preparing=v.phase=="preparing" or (v.goal=="Recovery" and v.step==0)
+        d.text((x,iy),("RECOVERY Â· GET READY" if preparing else "RECOVERY Â· STEP %d / %d"%(v.step,v.total)) if v.goal=="Recovery" else ("GET READY" if v.phase=="preparing" else "STEP %d / %d"%(v.step,v.total)),font=font(11,True),fill=CYAN)
         wrap(d,v.instruction,x,iy+17,267,14,WHITE,False,3)
-        clock=("Waiting for DFU" if v.phase=="transition" else "Watching USB transition") if v.remaining is None else "%0.1f sec remaining"%v.remaining
-        if v.phase=="preparing":
+        clock=(("Waiting for USB disconnect" if v.step==1 else "Waiting for Recovery USB") if v.goal=="Recovery" else ("Waiting for DFU" if v.phase=="transition" else "Watching USB transition")) if v.remaining is None else "%0.1f sec remaining"%v.remaining
+        if preparing:
             d.text((x,291),"Starting automatically",font=font(14,True),fill=CYAN)
         elif v.remaining is None:
             d.text((x,291),clock,font=font(16,True),fill=CYAN)
@@ -285,7 +286,7 @@ def render(v,phase=0,hover=""):
         if v.progress:d.rounded_rectangle((x,319,x+max(6,270*v.progress/100),325),3,fill=CYAN)
         if v.can_next:button("next",(x,340,x+126,377),"Next  â€º")
         else:
-            d.text((x,357),"Get in position" if v.phase=="preparing" else "Follow the gesture",font=font(12),fill=MUTED,anchor="lm")
+            d.text((x,357),"Get in position" if preparing else ("Follow the instructions" if v.goal=="Recovery" and not v.highlight else "Follow the gesture"),font=font(12),fill=MUTED,anchor="lm")
         button("reset",(438,340,570,377),"Restart")
     elif v.confirmed:
         wrap(d,v.instruction,x,iy,260,16,MINT,False,5)
@@ -295,7 +296,8 @@ def render(v,phase=0,hover=""):
         if v.unknown:
             d.text((x,308),"Automatic identification",font=font(12,True),fill=CYAN)
         if v.phase in ("detected","waiting") and v.can_start:
-            button("start",(x,340,570,379),"Start coaching" if v.phase=="detected" else "Restart guide",v.can_start)
+            button("dfu",(x,340,430,379),"DFU",v.can_start)
+            button("recovery",(438,340,570,379),"Recovery",v.can_start_recovery)
     return im,targets
 
 def centered_geometry(workarea,width=W,height=H):
@@ -469,7 +471,7 @@ def gui():
         k=hit(e);now=time.monotonic()
         if k=="close":close()
         elif k=="min":minimize()
-        elif k=="start":s.start(now)
+        elif k in ("dfu","recovery"):s.start(now,"DFU" if k=="dfu" else "Recovery")
         elif k=="next":s.next(now)
         elif k=="more":show_more()
         elif k in ("close_details","done_details"):close_details()
@@ -508,7 +510,7 @@ def gui():
         ui["targets"]=targets;ui["photo"]=ImageTk.PhotoImage(img);canvas.itemconfigure(image_id,image=ui["photo"])
         root.after(55,tick)
     canvas.bind("<Button-1>",click);canvas.bind("<Motion>",move);canvas.bind("<B1-Motion>",drag);canvas.bind("<ButtonRelease-1>",lambda e:ui.update(drag=None))
-    root.bind("<Map>",restore);root.bind("<Escape>",lambda e:close_details() if ui.get("details_open") else close());root.bind("<Return>",lambda e:close_details() if ui.get("details_open") else (s.next(time.monotonic()) if s.active else s.start(time.monotonic())))
+    root.bind("<Map>",restore);root.bind("<Escape>",lambda e:close_details() if ui.get("details_open") else close());root.bind("<Return>",lambda e:close_details() if ui.get("details_open") else (s.next(time.monotonic()) if s.active else None))
     root.protocol("WM_DELETE_WINDOW",close);threading.Thread(target=metadata_worker,daemon=True).start();threading.Thread(target=worker,daemon=True).start();root.after(100,trim_corners);root.after(100,tick);root.mainloop()
 
 def fixture_frames(out):
@@ -530,6 +532,14 @@ def fixture_frames(out):
     modal,_=render_details(render(v,0)[0],v,s.product,{"Hardware / board":"n69ap","Build":"Not reported"});modal.save(out/"22-show-more.png")
     s=Coach();s.observe([core.Endpoint("H","Recovery","Apple")],"iPhone14,4",1,1);s.start(1)
     for i in range(5):save("23-phone-count-"+str(5-i),s,1+i)
+    s=Coach();s.observe([core.Endpoint("I","Normal","Apple")],"iPhone14,4",1,1);save("24-guide-choices",s,1)
+    s.start(1,"Recovery");save("25-recovery-prepare",s,1);save("26-recovery-unplug",s,6)
+    s.observe([],None,2,7);save("27-recovery-side",s,7);s.observe([],None,3,28);save("28-recovery-wait-disconnected",s,28)
+    s.observe([core.Endpoint("J","Recovery","Apple")],"iPhone14,4",4,29);save("29-recovery-detected",s,29)
+    s.observe([core.Endpoint("J","Recovery","Apple")],"iPhone14,4",5,30);save("30-recovery-confirmed",s,30)
+    for code,n in [("iPhone9,1","31-recovery-7"),("iPhone8,4","32-recovery-se"),("iPhone8,1","33-recovery-6s")]:
+        s=Coach();s.observe([core.Endpoint("K","Normal","Apple")],code,1,1);s.start(1,"Recovery");s.view(6);s.observe([],None,2,7);save(n,s,7)
+    s=Coach();s.observe([core.Endpoint("L","Normal","Apple")],"iPhone14,4",1,1);s.start(1,"Recovery");s.observe([],None,2,2);save("34-recovery-early-detach",s,2);s.observe([],None,3,6);save("35-recovery-ready-reconnect",s,6)
 
 
 
