@@ -1,17 +1,17 @@
-name: V18 isolated Windows package
+name: V18.1 isolated Windows package
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  build-v18:
+  build-v18-1:
     runs-on: windows-2025
     timeout-minutes: 15
     steps:
-      - name: Checkout the published V18 source
+      - name: Checkout the published V18.1 source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 51d830738ea8cebe31a12552f422cc3c19d7a029
+          ref: cc98d9ec27b2b936cd4c0e0f86e2c0982534f7ce
           persist-credentials: false
       - name: Set up Python
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
@@ -25,24 +25,31 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          if ((git rev-parse HEAD) -ne '51d830738ea8cebe31a12552f422cc3c19d7a029') { throw 'Wrong source' }
+          if ((git rev-parse HEAD) -ne 'cc98d9ec27b2b936cd4c0e0f86e2c0982534f7ce') { throw 'Wrong source' }
           python -m unittest discover -q
           if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
-          python -m PyInstaller --noconfirm --onefile --windowed --name 'DFU-Coach-V18-Windows' --add-data 'assets;assets' --icon 'assets/dfu-icon.ico' dfu_coach.py
+          python -m PyInstaller --noconfirm --onefile --windowed --name 'DFU-Coach-V18.1-Windows' --add-data 'assets;assets' --icon 'assets/dfu-icon.ico' dfu_coach.py
           if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
-          $exe = (Resolve-Path 'dist/DFU-Coach-V18-Windows.exe').Path
+          $exe = (Resolve-Path 'dist/DFU-Coach-V18.1-Windows.exe').Path
           $frames = Join-Path $PWD 'native-frames'
           $proc = Start-Process -FilePath $exe -ArgumentList @('--render-fixtures', $frames) -Wait -PassThru
           if ($proc.ExitCode -ne 0 -or (Get-ChildItem "$frames/*.png").Count -ne 39) { throw 'Render checks failed' }
           New-Item -ItemType Directory -Path release-output | Out-Null
           Copy-Item $exe release-output/
-          $sha = (Get-FileHash 'release-output/DFU-Coach-V18-Windows.exe' -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$sha  DFU-Coach-V18-Windows.exe" | Set-Content -Encoding ascii release-output/SHA256SUMS.txt
-          Write-Host "Verified V18 Windows package SHA256: $sha"
+          $sha = (Get-FileHash 'release-output/DFU-Coach-V18.1-Windows.exe' -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$sha  DFU-Coach-V18.1-Windows.exe" | Set-Content -Encoding ascii release-output/SHA256SUMS.txt
+          Write-Host "Verified V18.1 Windows package SHA256: $sha"
       - name: Preserve the verified package
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: dfu-coach-v18-windows
+          name: dfu-coach-v18-1-windows
           path: release-output/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Preserve native-rendered screenshots
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: dfu-coach-v18-1-native-frames
+          path: native-frames/
           if-no-files-found: error
           retention-days: 7
