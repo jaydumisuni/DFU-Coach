@@ -47,3 +47,9 @@ Reconstruction fixture verification: 31 tests passed.
 Remove the extra readiness click for timed hold sequences.
 
 Reconstruction fixture verification: 33 tests passed.
+
+## V9: visualize press, hold and release
+
+Add semantic button actions and clarify release guidance.
+
+Reconstruction fixture verification: 37 tests passed.

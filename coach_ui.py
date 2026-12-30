@@ -119,19 +119,33 @@ def render(v,phase=0,hover=""):
         a=pic(v.asset,304); x=145-a.width//2;y=84
         im.alpha_composite(a,(x,y));d=ImageDraw.Draw(im)
         if v.active and v.highlight:
-            # Approximate visible button regions; written step remains authoritative.
-            # Highlight the relevant edge, not a fabricated individual button on iPad.
-            for h in v.highlight:
-                if h in ("up","down"):
-                    yy=y+(67 if h=="up" else 94)
-                    d.rounded_rectangle((x+6,yy,x+17,yy+20),4,outline=CYAN,width=2)
-                elif h=="side":
-                    d.rounded_rectangle((x+a.width-15,y+85,x+a.width-4,y+119),4,outline=CYAN,width=2)
-                elif h=="home" and v.asset.startswith("home"):
-                    cx=x+round(a.width*.64);cy=y+round(a.height*.712)
-                    d.ellipse((cx-10,cy-11,cx+10,cy+11),outline=CYAN,width=2)
-                elif h=="power" and v.asset.startswith("home"):
-                    d.rounded_rectangle((x+round(a.width*.48),y+4,x+round(a.width*.80),y+12),4,outline=CYAN,width=2)
+            # The illustration is generic for the identified physical layout.
+            # Labels explicitly distinguish hold vs release; never use color alone.
+            for btn,action in v.highlight:
+                col=CYAN if action=="hold" else (255,187,90) if action=="release" else (171,132,255)
+                if btn in ("up","down"):
+                    yy=y+(65 if btn=="up" else 91);mx=x+11;my=yy+10
+                    label_x, label_y=11, yy-4; box=(mx-5,my-11,mx+5,my+11)
+                    name="VOL +" if btn=="up" else "VOL âˆ’"
+                elif btn=="side":
+                    mx=x+round(a.width*.82);my=y+92
+                    label_x,label_y=208,my-14;box=(mx-5,my-16,mx+5,my+16);name="SIDE"
+                elif btn=="home":
+                    mx=x+round(a.width*.64);my=y+round(a.height*.712)
+                    label_x,label_y=208,my-16;box=(mx-10,my-11,mx+10,my+11);name="HOME"
+                elif btn=="power_top":
+                    mx=x+round(a.width*.59);my=y+9
+                    label_x,label_y=208,my-3;box=(mx-12,my-4,mx+12,my+4);name="POWER"
+                else:continue
+                d.rounded_rectangle(box,4,outline=col,width=3)
+                text1=name; text2={"hold":"HOLD","release":"RELEASE","tap":"TAP"}[action]
+                bw=62;bh=35; label_x=min(211,max(6,label_x));label_y=max(78,min(357,label_y))
+                anchor_x=label_x+bw if label_x<mx else label_x
+                d.line((mx,my,anchor_x,label_y+17),fill=col,width=2)
+                d.rounded_rectangle((label_x,label_y,label_x+bw,label_y+bh),6,fill=(12,26,43),outline=col,width=1)
+                d.text((label_x+bw//2,label_y+5),text1,font=font(10,True),fill=WHITE,anchor="mt")
+                d.text((label_x+bw//2,label_y+18),text2,font=font(10,True),fill=col,anchor="mt")
+
     else:
         d=ImageDraw.Draw(im);centered(d,"USB",186,24,True,x=144,fill=CYAN)
         centered(d,"Reconnectingâ€¦" if v.phase=="transition" else "Device connected",220,12,x=144,fill=MUTED)

@@ -49,6 +49,23 @@ CHOICES={
  "iPad without Home":(None,"iPad without Home"),
  "iPad with Home":(None,"iPad with Home"),
 }
+def step_buttons(family,product,index):
+    """Action semantics track the validated physical sequence, not prose parsing."""
+    if family==S:
+        seq=((("up","tap"),),(("down","tap"),),(("side","hold"),),(("side","hold"),("down","hold")),(("side","release"),("down","hold")))
+    elif family=="iPhone 7":
+        seq=((("side","hold"),("down","hold")),(("side","release"),("down","hold")))
+    elif family=="Home":
+        # iPhone 6/6s have side power; SE1 and older models have top power.
+        power="side" if product in ("iPhone7,1","iPhone7,2","iPhone8,1","iPhone8,2") else "power_top"
+        seq=((("home","hold"),(power,"hold")),((power,"release"),("home","hold")))
+    elif family=="iPad without Home":
+        seq=((("up","tap"),),(("down","tap"),),(("power_top","hold"),),(("power_top","hold"),("down","hold")),(("power_top","release"),("down","hold")))
+    elif family=="iPad with Home":
+        seq=((("home","hold"),("power_top","hold")),(("power_top","release"),("home","hold")))
+    else:return ()
+    return seq[index] if 0<=index<len(seq) else ()
+
 @dataclass(frozen=True)
 class View:
     phase:str
@@ -106,7 +123,7 @@ class Coach:
         if not family:return False
         steps=core.guide_for(family)
         # Clicking Start is the readiness confirmation; do not hide the hold timer behind another click.
-        if steps and steps[0][1] is None and steps[0][0].startswith("Keep USB"):steps=steps[1:]
+        if steps and steps[0][1] is None and "Click Next when ready" in steps[0][0]:steps=steps[1:]
         if not steps:return False
         self.steps=steps; self.active=True; self.finished=False;self.i=0;self._enter(now)
         return True
@@ -141,7 +158,7 @@ class Coach:
         if ep.mode=="DFU":return v("verifying",title,ep.mode,asset,family,instruction="DFU detected. Checking again...")
         if self.active:
             txt,duration=self.steps[self.i]; left=max(0,self.deadline-now) if self.deadline is not None else None
-            words=txt.lower(); hi=tuple(x for x,w in (("up","volume up"),("down","volume down"),("side","side"),("home","home"),("power","power")) if w in words and not words.startswith("release "+w))
+            hi=step_buttons(family,self.product,self.i)
             progress=min(99,int(100*(self.i+(1-left/duration if duration and left is not None else 0))/len(self.steps)))
             return v("coaching",title,ep.mode,asset,family,True,instruction=txt,step=self.i+1,total=len(self.steps),remaining=left,progress=progress,can_next=duration is None,highlight=hi)
         if self.finished:return v("waiting",title,ep.mode,asset,family,can_start=True,instruction="Guide finished. Waiting for USB DFU detection. If not detected, restart.",progress=99)
