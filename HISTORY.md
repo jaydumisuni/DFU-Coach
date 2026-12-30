@@ -35,3 +35,9 @@ Reconstruction fixture verification: 23 tests passed.
 Read-only Apple model projection and automatic family selection.
 
 Reconstruction fixture verification: 28 tests passed.
+
+## V7: center the native coach window
+
+Center the compact desktop window using the primary work area.
+
+Reconstruction fixture verification: 31 tests passed.

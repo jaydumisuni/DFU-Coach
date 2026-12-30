@@ -163,6 +163,22 @@ def render(v,phase=0,hover=""):
             button("start",(x,340,570,379),"Start coaching" if v.phase=="detected" else "Restart guide",v.can_start)
     return im,targets
 
+def centered_geometry(workarea,width=W,height=H):
+    l,t,r,b=workarea
+    x=l+max(0,(r-l-width)//2);y=t+max(0,(b-t-height)//2)
+    return f"{width}x{height}{x:+d}{y:+d}"
+
+def primary_workarea(root):
+    if os.name=="nt":
+        import ctypes
+        from ctypes import wintypes as wt
+        rect=wt.RECT();u=ctypes.WinDLL("user32",use_last_error=True)
+        u.SystemParametersInfoW.argtypes=[wt.UINT,wt.UINT,ctypes.c_void_p,wt.UINT]
+        u.SystemParametersInfoW.restype=wt.BOOL
+        if u.SystemParametersInfoW(0x0030,0,ctypes.byref(rect),0):
+            return (rect.left,rect.top,rect.right,rect.bottom)
+    return (0,0,root.winfo_screenwidth(),root.winfo_screenheight())
+
 def trim_native_corners(root):
     if os.name!="nt":return False
     import ctypes
@@ -185,7 +201,7 @@ def gui():
     import tkinter as tk
     from PIL import ImageTk
     root=tk.Tk();root.title("THETECHGUY TOOL | DFU COACH")
-    root.geometry(f"{W}x{H}");root.resizable(False,False)
+    root.geometry(centered_geometry(primary_workarea(root)));root.resizable(False,False)
     root.configure(bg="#0b1829");root.overrideredirect(True)
     # Subtle transparency, not a claim of Windows compositor blur.
     try:root.attributes("-alpha",.97)
@@ -272,11 +288,12 @@ def native_shape_proof(out):
     import ctypes,json
     from ctypes import wintypes as wt
     root=tk.Tk();root.withdraw();root.overrideredirect(True)
-    root.geometry(f"{W}x{H}");root.update_idletasks()
+    area=primary_workarea(root);requested=centered_geometry(area);root.geometry(requested);root.update_idletasks()
     try:
         if not trim_native_corners(root):raise RuntimeError("Native window region unavailable")
         u=ctypes.WinDLL("user32",use_last_error=True);g=ctypes.WinDLL("gdi32",use_last_error=True)
         u.GetAncestor.argtypes=[wt.HWND,wt.UINT];u.GetAncestor.restype=wt.HWND
+        u.GetWindowRect.argtypes=[wt.HWND,ctypes.POINTER(wt.RECT)];u.GetWindowRect.restype=wt.BOOL
         u.GetWindowRgn.argtypes=[wt.HWND,wt.HANDLE];u.GetWindowRgn.restype=ctypes.c_int
         g.CreateRectRgn.argtypes=[ctypes.c_int]*4;g.CreateRectRgn.restype=wt.HANDLE
         g.PtInRegion.argtypes=[wt.HANDLE,ctypes.c_int,ctypes.c_int];g.PtInRegion.restype=wt.BOOL
@@ -285,7 +302,8 @@ def native_shape_proof(out):
         hwnd=u.GetAncestor(root.winfo_id(),2) or root.winfo_id();rgn=g.CreateRectRgn(0,0,1,1)
         try:
             kind=u.GetWindowRgn(hwnd,rgn);r=wt.RECT();g.GetRgnBox(rgn,ctypes.byref(r))
-            result={"kind":kind,"bounds":[r.left,r.top,r.right,r.bottom],"center":bool(g.PtInRegion(rgn,(r.right-r.left)//2,(r.bottom-r.top)//2)),"corners":[bool(g.PtInRegion(rgn,x,y)) for x,y in [(0,0),(r.right-1,0),(0,r.bottom-1),(r.right-1,r.bottom-1)]]}
+            wr=wt.RECT();u.GetWindowRect(hwnd,ctypes.byref(wr))
+            result={"workarea":area,"requested_geometry":requested,"window_rect":[wr.left,wr.top,wr.right,wr.bottom],"kind":kind,"bounds":[r.left,r.top,r.right,r.bottom],"center":bool(g.PtInRegion(rgn,(r.right-r.left)//2,(r.bottom-r.top)//2)),"corners":[bool(g.PtInRegion(rgn,x,y)) for x,y in [(0,0),(r.right-1,0),(0,r.bottom-1),(r.right-1,r.bottom-1)]]}
             Path(out).open("x",encoding="utf-8").write(json.dumps(result))
         finally:g.DeleteObject(rgn)
     finally:root.destroy()
