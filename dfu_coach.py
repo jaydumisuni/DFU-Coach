@@ -103,90 +103,14 @@ def model_for(ep):
     return None
 
 def gui():
-    import tkinter as tk
-    from tkinter import ttk
-    from queue import Queue, Empty
-    root=tk.Tk();root.title("TTG DFU Coach");root.geometry("590x580");root.minsize(500,510);root.configure(bg="#11111d")
-    s=ttk.Style(root);s.theme_use("clam");s.configure("TCombobox",padding=6)
-    def label(txt,size=12,color="#e6e5f5",**kw):
-        return tk.Label(root,text=txt,bg="#11111d",fg=color,font=("Segoe UI",size),**kw)
-    label("TTG  |  DFU Coach",22,"#a99bff").pack(anchor="w",padx=22,pady=(18,3))
-    device=label("Detecting Apple USB devices...",13,"#b5eaff",justify="left",wraplength=530);device.pack(anchor="w",padx=22,pady=(0,10))
-    banner=label("Waiting for live USB recognition",13,"#e6e5f5",justify="left",wraplength=530);banner.pack(anchor="w",padx=22)
-    label("Button layout (detected when available)",10).pack(anchor="w",padx=22,pady=(14,3))
-    fam=tk.StringVar(value="Select device layout")
-    select=ttk.Combobox(root,textvariable=fam,values=FAMILIES,state="readonly",width=34);select.pack(anchor="w",padx=22)
-    row=label("Connect exactly one Apple mobile device.",16,"#efedff",justify="left",wraplength=525);row.pack(anchor="w",padx=22,pady=(20,8))
-    progress=ttk.Progressbar(root,mode="determinate",maximum=100,length=460);progress.pack(fill="x",padx=22,pady=8)
-    clock=label("",14,"#a99bff");clock.pack(anchor="w",padx=22)
-    buttons=tk.Frame(root,bg="#11111d");buttons.pack(anchor="w",padx=22,pady=14)
-    def button(title,fn):return tk.Button(buttons,text=title,command=fn,bg="#654dda",fg="white",activebackground="#806aff",activeforeground="white",font=("Segoe UI",11),relief="flat",padx=13,pady=6)
-    foot=label("DFU is confirmed only by two fresh USB observations. The timer never confirms DFU. No flashing or device modification.",10,"#bcb9d0",justify="left",wraplength=530);foot.pack(side="bottom",anchor="w",padx=22,pady=16)
-    q=Queue();stop=threading.Event();confirmation=Confirmation();state={"rows":[],"active":False,"steps":[],"i":0,"deadline":None,"confirmed":False,"last_product":None,"scanning":True}
-    def worker():
-        previous=None; product=None
-        while not stop.is_set():
-            try:
-                rows=scan_windows()
-                key=(rows[0].identity,rows[0].mode) if len(rows)==1 else None
-                if key!=previous:
-                    previous=key;product=model_for(rows[0]) if key else None
-                q.put((rows,product,None))
-            except Exception:
-                previous=None;product=None;q.put(([],None,"USB detection unavailable; retrying"))
-            stop.wait(2)
-    def show_step():
-        i=state["i"];steps=state["steps"]
-        if i>=len(steps):
-            state["active"]=False;state["deadline"]=None;row.config(text="Waiting for actual DFU detection. If not detected, restart the guide.");clock.config(text="");progress["value"]=100;return
-        txt,duration=steps[i];row.config(text=f"{i+1}/{len(steps)}  {txt}")
-        state["deadline"]=time.monotonic()+duration if duration else None
-        clock.config(text=f"{duration}s" if duration else "Click Next after this action")
-        nextbutton.config(state="disabled" if duration else "normal")
-        progress["value"]=int(i*100/len(steps))
-    def start():
-        if len(state["rows"])!=1 or state["confirmed"]:return
-        steps=guide_for(fam.get())
-        if not steps:row.config(text="Select the correct device button layout first.");return
-        state.update(active=True,steps=steps,i=0);show_step()
-    def advance():
-        if state["active"] and state["deadline"] is None:
-            state["i"]+=1;show_step()
-    def cancel():
-        state.update(active=False,deadline=None);row.config(text="Guide stopped. No device action was taken.");clock.config(text="");progress["value"]=0
-    startbutton=button("Start guide",start);startbutton.pack(side="left",padx=(0,8))
-    nextbutton=button("Next",advance);nextbutton.pack(side="left",padx=(0,8));nextbutton.config(state="disabled")
-    button("Stop / Reset",cancel).pack(side="left")
-    def update():
-        try:
-            while True:
-                rows,product,error=q.get_nowait();state["rows"]=rows
-                ok=confirmation.update(rows);state["confirmed"]=ok
-                if error:device.config(text=error);banner.config(text="DFU not verified",fg="#f4be67")
-                elif not rows:device.config(text="No Apple mobile USB device detected");banner.config(text="Not confirmed",fg="#f4be67")
-                elif len(rows)!=1:device.config(text="Multiple Apple mobile USB devices â€” disconnect extras");banner.config(text="Ambiguous â€” DFU not confirmed",fg="#f4be67");cancel()
-                else:
-                    ep=rows[0]; title=NAMES.get(product,product) if product else ep.name
-                    device.config(text=f"{title}  |  {ep.mode}"+("  |  "+product if product and product!=title else ""))
-                    banner.config(text="âœ“ DFU MODE CONFIRMED" if ok else "DFU detected; verifying again..." if ep.mode=="DFU" else f"{ep.mode} mode â€” DFU not yet confirmed",fg="#71f5a4" if ok else "#f4be67")
-                    if product and not state["active"] and product!=state["last_product"]:
-                        state["last_product"]=product;f=family_for(product)
-                        fam.set(f or "Select device layout")
-                    if ok:
-                        state.update(active=False,deadline=None);row.config(text="DFU detected and confirmed by the USB device. You may release the buttons.");progress["value"]=100;clock.config(text="Confirmed");nextbutton.config(state="disabled")
-                startbutton.config(state="normal" if len(rows)==1 and not ok and not error else "disabled")
-        except Empty:pass
-        if state["active"] and state["deadline"] is not None:
-            left=max(0,state["deadline"]-time.monotonic())
-            clock.config(text=f"{left:.1f}s")
-            if left<=0:
-                state["i"]+=1;show_step()
-        root.after(100,update)
-    def close():stop.set();root.destroy()
-    root.protocol("WM_DELETE_WINDOW",close);threading.Thread(target=worker,daemon=True).start();root.after(100,update);root.mainloop()
+    from coach_ui import gui as show_v5
+    show_v5()
 
 if __name__=="__main__":
-    if "--observe-only" in sys.argv:
+    if "--render-fixtures" in sys.argv:
+        from coach_ui import fixture_frames
+        fixture_frames(sys.argv[sys.argv.index("--render-fixtures")+1])
+    elif "--observe-only" in sys.argv:
         try:
             rows=scan_windows()
             result=json.dumps([{"mode":x.mode,"product":model_for(x) if len(rows)==1 else None} for x in rows])

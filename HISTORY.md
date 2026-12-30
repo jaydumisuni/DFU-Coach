@@ -23,3 +23,9 @@ Perspective phone rendering and more visible press/hold guidance. Preview(s): [v
 ## V4: crystal phone design
 
 Refined device illustration and polished lighting direction. Preview(s): [v4-crystal.jpg](docs/design/v4-crystal.jpg). These are resized copies of the original design renders, not live hardware screenshots.
+
+## V5: implement the approved device-state interface
+
+Separated the coach state, UI renderer and device discovery. Phone appears only after identification.
+
+Reconstruction fixture verification: 23 tests passed.
