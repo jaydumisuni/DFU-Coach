@@ -59,3 +59,9 @@ Reconstruction fixture verification: 37 tests passed.
 Introduce the revised app icon and preserve the coach layout.
 
 Reconstruction fixture verification: 37 tests passed.
+
+## V11: polish glass and device-version reporting
+
+Refine the glass surfaces and controls, report actual OS version only when exposed.
+
+Reconstruction fixture verification: 44 tests passed.

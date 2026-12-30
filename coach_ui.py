@@ -22,29 +22,66 @@ def font(size,bold=False):
     return ImageFont.load_default(size=size)
 @lru_cache(maxsize=1)
 def backdrop():
-    im=Image.new("RGB",(W,H))
-    px=im.load()
+    # Layered deep navy glass with restrained cyan and violet edge light.
+    # The native window is clipped and subtly transparent; no blur claim.
+    im=Image.new("RGBA",(W,H)); px=im.load()
     for y in range(H):
         for x in range(W):
-            a=max(0,1-math.hypot(x/420,(y-60)/490)); b=max(0,1-math.hypot((x-W)/470,(y-H)/430))
-            px[x,y]=(int(9+3*a+15*b),int(19+24*a+2*b),int(35+10*a+30*b))
+            u=x/W;v=y/H
+            a=math.exp(-((u+.10)**2/.22+(v+.04)**2/.46))
+            b=math.exp(-((u-1.08)**2/.24+(v-1.03)**2/.40))
+            top=math.exp(-v*15)
+            px[x,y]=(round(7+4*a+15*b+4*top),round(15+23*a+6*b+6*top),round(31+20*a+36*b+10*top),255)
     d=ImageDraw.Draw(im)
     for x in range(14,W-14):
-        col=mix((34,191,218),(148,104,242),x/W)
-        d.line((x,1,x,2),fill=col);d.line((x,H-3,x,H-2),fill=col)
-    d.arc((1,1,29,29),180,270,fill=(34,191,218),width=2)
-    d.arc((1,H-30,29,H-2),90,180,fill=(34,191,218),width=2)
-    d.arc((W-30,1,W-2,29),270,360,fill=(148,104,242),width=2)
-    d.arc((W-30,H-30,W-2,H-2),0,90,fill=(148,104,242),width=2)
-    d.line((1,14,1,H-14),fill=(34,191,218),width=2)
-    d.line((W-2,14,W-2,H-14),fill=(148,104,242),width=2)
-    return im.convert("RGBA")
+        col=mix((50,170,194),(133,88,217),x/W)
+        d.point((x,1),fill=col);d.point((x,H-2),fill=mix(col,(16,28,56),.13))
+        d.point((x,3),fill=mix(col,(10,24,43),.68))
+    d.arc((1,1,29,29),180,270,fill=(62,177,196),width=1)
+    d.arc((1,H-30,29,H-2),90,180,fill=(47,139,169),width=1)
+    d.arc((W-30,1,W-2,29),270,360,fill=(111,83,172),width=1)
+    d.arc((W-30,H-30,W-2,H-2),0,90,fill=(137,89,215),width=1)
+    d.line((1,14,1,H-14),fill=(43,145,168),width=1)
+    d.line((W-2,14,W-2,H-14),fill=(120,84,185),width=1)
+    # Thin inner glass rim, not an extra panel.
+    d.rounded_rectangle((4,4,W-5,H-5),11,outline=(31,50,73),width=1)
+    return im
+
+@lru_cache(maxsize=64)
+def glass_surface(w,h,primary=False,enabled=True,hover=False,radius=10):
+    # Antialiased inset glass. The border and fill are independent gradients.
+    def mask(width,height,rad):
+        m=Image.new("L",(width*3,height*3))
+        ImageDraw.Draw(m).rounded_rectangle((0,0,width*3-1,height*3-1),radius=max(1,rad*3),fill=255)
+        return m.resize((width,height),Image.Resampling.LANCZOS)
+    border=Image.new("RGBA",(w,h));inside=Image.new("RGBA",(w-2,h-2));pb=border.load();pi=inside.load()
+    for yy in range(h):
+        for xx in range(w):
+            u=xx/max(1,w-1);v=yy/max(1,h-1)
+            if primary and enabled:
+                edge=mix((64,204,224),(155,106,237),u);edge=mix(edge,(22,42,67),.25*v)
+            else:edge=mix((77,103,138),(29,45,68),v) if enabled else (39,51,73)
+            pb[xx,yy]=(*edge,255)
+    for yy in range(h-2):
+        for xx in range(w-2):
+            u=xx/max(1,w-3);v=yy/max(1,h-3)
+            if enabled and primary:
+                base=mix((20,60,83),(44,36,86),u)
+                shine=.20*(1-v)**2+(.13 if hover else 0)
+                color=mix(base,(143,191,228),shine)
+            elif enabled:
+                base=mix((27,41,65),(17,28,51),v)
+                color=mix(base,(86,115,151),.15 if hover else .03)
+            else:color=mix((19,30,47),(16,24,39),v)
+            pi[xx,yy]=(*color,255)
+    border.putalpha(mask(w,h,radius));inside.putalpha(mask(w-2,h-2,max(1,radius-1)))
+    border.alpha_composite(inside,(1,1));return border
 @lru_cache(maxsize=8)
 def pic(name,height):
     with Image.open(ASSETS/name) as i:
         a=i.convert("RGBA")
         return a.resize((round(a.width*height/a.height),height),Image.Resampling.LANCZOS)
-def ring(im,cx,cy,rx,ry,phase):
+def ring(im,cx,cy,rx,ry,phase,animated=True):
     # Directional light around a thin elliptical 3D scan plane.
     glow=Image.new("RGBA",im.size);g=ImageDraw.Draw(glow)
     pts=[]
@@ -54,18 +91,19 @@ def ring(im,cx,cy,rx,ry,phase):
     for j in range(120):
         t=2*math.pi*j/120; front=max(0,math.sin(t))
         col=mix(CYAN,VIOLET,(math.cos(t)+1)/2)
-        power=.22+.70*front+.20*max(0,math.cos(t-phase))
+        power=(.22+.70*front+.20*max(0,math.cos(t-phase)))*(1 if animated else .67)
         g.line((pts[j],pts[j+1]),fill=(*col,min(255,int(250*power))),width=9)
     im.alpha_composite(glow.filter(ImageFilter.GaussianBlur(7)))
     im.alpha_composite(glow.filter(ImageFilter.GaussianBlur(2)))
     d=ImageDraw.Draw(im)
     for j in range(120):
         t=2*math.pi*j/120;front=max(0,math.sin(t)); col=mix(CYAN,VIOLET,(math.cos(t)+1)/2)
-        power=.25+.70*front+.15*max(0,math.cos(t-phase))
+        power=(.25+.70*front+.15*max(0,math.cos(t-phase)))*(1 if animated else .76)
         d.line((pts[j],pts[j+1]),fill=(*mix((15,46,75),col,min(1,power)),255),width=3 if front>0 else 1)
-    x,y=cx+rx*math.cos(phase),cy+ry*math.sin(phase)
-    d.ellipse((x-2,y-2,x+2,y+2),fill=(*WHITE,255))
-    for j in range(26):
+    if animated:
+        x,y=cx+rx*math.cos(phase),cy+ry*math.sin(phase)
+        d.ellipse((x-2,y-2,x+2,y+2),fill=(*WHITE,255))
+    for j in range(26 if animated else 10):
         t=j*2.39996; pulse=.5+.5*math.sin(phase+j*.67)
         x=cx+(rx+5+(j%5)*4)*math.cos(t);y=cy+(ry+3+(j%7)*3)*math.sin(t)-4
         col=mix((24,45,68),mix(CYAN,VIOLET,(math.cos(t)+1)/2),.28+pulse*.35)
@@ -90,13 +128,14 @@ def render(v,phase=0,hover=""):
     d.text((75,33),"DFU COACH",font=font(22,True),fill=WHITE)
     d.line((18,73,W-18,73),fill=(56,79,106),width=1)
     def button(key,box,label,enabled=True):
-        x,y,X,Y=box;c=(24,54,80) if hover!=key else (34,70,106)
-        d.rounded_rectangle(box,8,fill=c if enabled else (20,30,47),outline=(82,144,171) if enabled else (52,69,91),width=1)
-        if key in ("start","next","reset") and enabled:
-            for xx in range(x+9,X-8):
-                tone=mix(CYAN,VIOLET,(xx-x)/(X-x))
-                d.line((xx,y,xx,y+1),fill=tone);d.line((xx,Y-1,xx,Y),fill=tone)
-        d.text(((x+X)//2,(y+Y)//2),label,font=font(14,True),fill=WHITE if enabled else (107,126,147),anchor="mm")
+        x,y,X,Y=box;primary=key in ("start","next") and enabled
+        if primary:
+            glow=Image.new("RGBA",im.size);g=ImageDraw.Draw(glow)
+            g.rounded_rectangle((x+2,y+2,X-2,Y-2),10,fill=(42,130,191,55))
+            im.alpha_composite(glow.filter(ImageFilter.GaussianBlur(7)))
+        surf=glass_surface(X-x+1,Y-y+1,primary,enabled,hover==key,10)
+        im.alpha_composite(surf,(x,y))
+        d.text(((x+X)//2,(y+Y)//2),label,font=font(14 if key not in ("min","close") else 17,True),fill=WHITE if enabled else (110,128,152),anchor="mm")
         if enabled:targets[key]=box
     button("min",(505,15,536,46),"âˆ’")
     button("close",(545,15,576,46),"Ã—")
@@ -105,7 +144,7 @@ def render(v,phase=0,hover=""):
         d=ImageDraw.Draw(im)
         centered(d,v.title,267,24,True)
         centered(d,("Connect your iPhone or iPad using USB." if v.phase=="discovery" else v.instruction),302,15,fill=MUTED)
-        d.rounded_rectangle((19,358,577,395),10,fill=(13,34,55),outline=(51,91,122),width=1)
+        im.alpha_composite(glass_surface(559,38,False,True,False,10),(19,358))
         d.arc((31,369,47,385),int(phase*57)%360,(int(phase*57)+260)%360,fill=CYAN,width=3)
         d.text((57,377),"USB discovery",font=font(14,True),fill=WHITE,anchor="lm")
         d.line((183,369,183,385),fill=(74,105,130))
@@ -114,7 +153,7 @@ def render(v,phase=0,hover=""):
             centered(d,v.instruction,328,12,fill=(249,197,113))
         return im,targets
     # Phone illustration (generic visual, never identifies a model by itself).
-    ring(im,144,333,122,28,phase)
+    ring(im,144,333,122,28,.7,animated=False)
     if v.asset:
         a=pic(v.asset,304); x=145-a.width//2;y=84
         im.alpha_composite(a,(x,y));d=ImageDraw.Draw(im)
@@ -152,19 +191,21 @@ def render(v,phase=0,hover=""):
     d.line((280,99,280,350),fill=(47,75,103),width=1)
     x=300
     title=v.title
-    title_height=wrap(d,title,x,101,270,22,WHITE,True,2)
-    y=105+title_height+10
+    title_height=wrap(d,title,x,94,270,20,WHITE,True,2)
+    y=96+title_height+8
     col=MINT if v.confirmed else CYAN
-    d.rounded_rectangle((x,y,x+240,y+32),16,outline=(90,137,173),fill=(15,40,61),width=1)
+    im.alpha_composite(glass_surface(241,33,False,True,False,16),(x,y))
     d.ellipse((x+12,y+11,x+22,y+21),fill=col)
     status="USB not present" if v.phase=="transition" else "DFU confirmed" if v.confirmed else "DFU detected" if v.mode=="DFU" else "USB detected Â· "+v.mode
     d.text((x+31,y+16),status,font=font(13,True),fill=WHITE,anchor="lm")
-    iy=y+45
+    version_text=("iOS "+v.ios_version+(" Â· last verified" if v.version_source=="last verified" else "")) if v.ios_version else "iOS version unavailable in "+(v.mode or "this mode")
+    d.text((x,y+38),version_text,font=font(11),fill=(162,186,215))
+    iy=y+55
     if v.active:
         d.text((x,iy),"STEP %d / %d"%(v.step,v.total),font=font(11,True),fill=CYAN)
-        wrap(d,v.instruction,x,iy+20,267,15,WHITE,False,4)
+        wrap(d,v.instruction,x,iy+17,267,14,WHITE,False,3)
         clock="Next when ready" if v.remaining is None else "%0.1f sec remaining"%v.remaining
-        d.text((x,289),clock,font=font(16 if v.remaining is None else 20,True),fill=CYAN)
+        d.text((x,291),clock,font=font(16 if v.remaining is None else 20,True),fill=CYAN)
         d.rounded_rectangle((x,319,570,325),3,fill=(35,53,75))
         if v.progress:d.rounded_rectangle((x,319,x+max(6,270*v.progress/100),325),3,fill=CYAN)
         button("next",(x,340,x+126,377),"Next",v.can_next)
@@ -231,27 +272,27 @@ def gui():
     image_id=canvas.create_image(0,0,anchor="nw")
     q=Queue(maxsize=1);stop=threading.Event();s=Coach();ui={"targets":{},"hover":"","drag":None,"photo":None,"min":False}
     def worker():
-        key=None;product=None;seq=0;last_try=0.
+        key=None;product=None;seq=0;last_try=0.;version=None;continuity=None
         while not stop.is_set():
             try:
                 rows=core.scan_windows();ts=time.monotonic();new=(rows[0].identity,rows[0].mode) if len(rows)==1 else None
                 if new!=key or (new is not None and product is None and ts-last_try>=3):
-                    key=new;last_try=ts;product=core.model_for(rows[0]) if key else None
+                    key=new;last_try=ts;ev=core.model_details_for(rows[0]) if key else None;product=ev.product if ev else None;version=ev.version if ev else None;continuity=ev.continuity if ev else None
                     # Confirm model lookup still pertains to the currently selected endpoint.
                     if key and product:
                         check=core.scan_windows();ts=time.monotonic()
-                        if len(check)!=1 or (check[0].identity,check[0].mode)!=key:rows=check;product=None;key=None
+                        if len(check)!=1 or (check[0].identity,check[0].mode)!=key:rows=check;product=None;key=None;version=None;continuity=None
                         else:rows=check
                 err=None
             except Exception:
-                key=None;product=None;rows=[];ts=time.monotonic();err="USB detection unavailable; retrying"
+                key=None;product=None;version=None;continuity=None;rows=[];ts=time.monotonic();err="USB detection unavailable; retrying"
             seq+=1
             # Don't replay a backlog of old scans after a suspended window.
-            try:q.put_nowait((rows,product,seq,ts,err))
+            try:q.put_nowait((rows,product,seq,ts,err,version,continuity))
             except __import__("queue").Full:
                 try:q.get_nowait()
                 except Empty:pass
-                try:q.put_nowait((rows,product,seq,ts,err))
+                try:q.put_nowait((rows,product,seq,ts,err,version,continuity))
                 except __import__("queue").Full:pass
             stop.wait(1.5)
     def close():

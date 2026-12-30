@@ -87,18 +87,21 @@ def scan_windows():
     if os.name!="nt": raise RuntimeError("Windows USB detector required")
     exe=Path(os.environ.get("SystemRoot",r"C:\Windows"))/"System32"/"WindowsPowerShell"/"v1.0"/"powershell.exe"
     return parse_usb(json.loads(_run([str(exe),"-NoProfile","-NonInteractive","-Command",_PS])))
-def model_for(ep):
-    from xray_apple_identity import query_product
+def model_details_for(ep):
+    from xray_apple_identity import query_product_details, ProductEvidence
     local=Path(sys.executable).parent if getattr(sys,"frozen",False) else Path(__file__).resolve().parent
     roots=[local/"apple"]
     configured=os.environ.get("DFU_COACH_APPLE_TOOLS")
     if configured:roots.append(Path(configured))
     for root in roots:
         try:
-            product=query_product(ep.mode,root,_run)
-            if product:return product
+            evidence=query_product_details(ep.mode,root,_run)
+            if evidence.product:return evidence
         except (OSError,subprocess.SubprocessError,RuntimeError):continue
-    return None
+    return ProductEvidence(None)
+
+def model_for(ep):
+    return model_details_for(ep).product
 
 
 def gui():
@@ -115,7 +118,11 @@ if __name__=="__main__":
     elif "--observe-only" in sys.argv:
         try:
             rows=scan_windows()
-            result=json.dumps([{"mode":x.mode,"product":model_for(x) if len(rows)==1 else None} for x in rows])
+            result_data=[]
+            for x in rows:
+                ev=model_details_for(x) if len(rows)==1 else None
+                result_data.append({"mode":x.mode,"product":ev.product if ev else None,"ios_version":ev.version if ev else None})
+            result=json.dumps(result_data)
             if sys.stdout is not None: print(result)
             elif getattr(sys,"frozen",False):
                 out=Path(sys.executable).parent/"DFU-OBSERVATION.json"

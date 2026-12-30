@@ -84,11 +84,14 @@ class View:
     progress:int
     can_next:bool
     highlight:tuple=()
+    ios_version:str|None=None
+    version_source:str=""
 
 class Coach:
     def __init__(self):
         self.rows=[]; self.error=None; self.seq=-1; self.ts=-1.; self.product=None
         self.identity=None; self.selected=None; self.confirm=core.Confirmation()
+        self.ios_version=None;self.version_source="";self.last_version=None
         self.confirmed=False; self.active=False; self.steps=[]; self.i=0
         self.deadline=None; self.finished=False; self.transition_since=None
     def _fresh(self,now):
@@ -100,7 +103,7 @@ class Coach:
         return (None,None)
     def reset(self):
         self.active=False; self.steps=[]; self.i=0; self.deadline=None; self.finished=False; self.transition_since=None
-    def observe(self,rows,product,seq,ts,error=None):
+    def observe(self,rows,product,seq,ts,error=None,version=None,continuity=None):
         if seq<=self.seq or not math.isfinite(ts) or ts<=self.ts:return
         self.seq=seq; self.ts=ts; self.error=error
         rows=list(rows) if not error else []
@@ -110,10 +113,20 @@ class Coach:
             self.rows=[]; self.confirmed=self.confirm.update([])
             return
         if identity!=self.identity:
-            self.reset(); self.selected=None; self.product=None
+            self.reset(); self.selected=None; self.product=None;self.ios_version=None;self.version_source=""
         self.transition_since=None
         self.identity=identity; self.rows=rows
-        if identity is not None and product is not None:self.product=product
+        if identity is not None and product is not None:
+            self.product=product
+            from xray_apple_identity import VERSION
+            if isinstance(version,str) and VERSION.fullmatch(version):
+                self.ios_version=version;self.version_source="verified"
+                self.last_version=(product,continuity,version) if type(continuity) is int and continuity>0 else None
+            elif self.last_version and type(continuity) is int and (product,continuity)==self.last_version[:2]:
+                self.ios_version=self.last_version[2];self.version_source="last verified"
+            else:
+                self.ios_version=None;self.version_source=""
+
         self.confirmed=self.confirm.update(rows)
         if self.confirmed:self.reset()
         elif len(rows)!=1 or error:self.reset()
@@ -143,8 +156,8 @@ class Coach:
             self.i+=1;self._enter(now)
     def view(self,now):
         self.tick(now)
-        def v(phase,title,mode="",asset=None,family=None,active=False,confirmed=False,can_start=False,unknown=False,instruction="",step=0,total=0,remaining=None,progress=0,can_next=False,highlight=()):
-            return View(phase,title,mode,asset,family,active,confirmed,can_start,unknown,instruction,step,total,remaining,progress,can_next,highlight)
+        def v(phase,title,mode="",asset=None,family=None,active=False,confirmed=False,can_start=False,unknown=False,instruction="",step=0,total=0,remaining=None,progress=0,can_next=False,highlight=(),ios_version=None,version_source=""):
+            return View(phase,title,mode,asset,family,active,confirmed,can_start,unknown,instruction,step,total,remaining,progress,can_next,highlight,ios_version if ios_version is not None else (self.ios_version if phase in ("detected","coaching","waiting","verifying","confirmed") else None),version_source or (self.version_source if phase in ("detected","coaching","waiting","verifying","confirmed") else ""))
         if not self._fresh(now):
             return v("discovery","Looking for your device",instruction=self.error or "Waiting for a fresh USB observation...")
         if len(self.rows)==0 and self.active and self.transition_since is not None:
