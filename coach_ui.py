@@ -129,7 +129,7 @@ def wrap(d,text,x,y,width,size,fill=MUTED,bold=False,maxlines=4):
             lines.append(line);line=word
         else:line=n
     if line:lines.append(line)
-    if len(lines)>maxlines:lines=lines[:maxlines];lines[-1]=lines[-1].rstrip()+"â€¦"
+    if len(lines)>maxlines:lines=lines[:maxlines];lines[-1]=lines[-1].rstrip()+"\u2026"
     for i,line in enumerate(lines):d.text((x,y+i*(size+5)),line,font=f,fill=fill)
     return len(lines)*(size+5)
 def finger_pose(action,phase,remaining):
@@ -194,8 +194,8 @@ def render(v,phase=0,hover=""):
         im.alpha_composite(surf,(x,y))
         d.text(((x+X)//2,(y+Y)//2),label,font=font(14 if key not in ("min","close") else 17,True),fill=WHITE if enabled else (110,128,152),anchor="mm")
         if enabled:targets[key]=box
-    button("min",(505,15,536,46),"âˆ’")
-    button("close",(545,15,576,46),"Ã—")
+    button("min",(505,15,536,46),"\u2212")
+    button("close",(545,15,576,46),"\xd7")
     if v.phase in ("discovery","ambiguous"):
         ring(im,298,202,188,42,phase)
         d=ImageDraw.Draw(im)
@@ -225,7 +225,7 @@ def render(v,phase=0,hover=""):
             for btn,action in v.highlight:
                 if btn in ("up","down"):
                     my=y+(75 if btn=="up" else 101);mx=x+11;angle=180;length=68
-                    label_x=8;label_y=my-24;name="VOL +" if btn=="up" else "VOL âˆ’"
+                    label_x=8;label_y=my-24;name="VOL +" if btn=="up" else "VOL \u2212"
                 elif btn=="side":
                     mx=x+round(a.width*.82);my=y+92;angle=0;length=73
                     label_x=208;label_y=my-23;name="SIDE"
@@ -241,14 +241,14 @@ def render(v,phase=0,hover=""):
                 col=CYAN if action=="hold" else (255,187,90) if action=="release" else (171,132,255)
                 text2={"hold":"HOLD","release":"LIFT","tap":"TAP"}[action]
                 label_x=max(7,min(205,label_x));label_y=max(77,min(370,label_y))
-                label=f"{name} Â· {text2}"
+                label=f"{name} \xb7 {text2}"
                 # Small text over the dark glass, no floating diagram boxes.
                 d.text((label_x+1,label_y+1),label,font=font(9,True),fill=(5,13,25))
                 d.text((label_x,label_y),label,font=font(9,True),fill=col)
 
     else:
         d=ImageDraw.Draw(im);centered(d,"USB",186,24,True,x=144,fill=CYAN)
-        centered(d,"Reconnectingâ€¦" if v.phase=="transition" else "Device connected",220,12,x=144,fill=MUTED)
+        centered(d,"Reconnecting\u2026" if v.phase=="transition" else "Device connected",220,12,x=144,fill=MUTED)
     d.line((280,99,280,350),fill=(47,75,103),width=1)
     x=300
     title=v.title
@@ -262,17 +262,17 @@ def render(v,phase=0,hover=""):
     gd.ellipse((cx-rr,cy-rr,cx+rr,cy+rr),fill=(*col,round(45+35*pulse)))
     im.alpha_composite(glow.filter(ImageFilter.GaussianBlur(4)))
     d.ellipse((x+12,y+11,x+22,y+21),fill=mix(col,WHITE,.12*pulse))
-    status=("USB disconnected" if v.goal=="Recovery" else "USB transitioning") if v.phase=="transition" else "DFU confirmed" if v.confirmed else "DFU detected" if v.mode=="DFU" else "Recovery confirmed" if v.recovery_confirmed and not v.active else "USB detected Â· "+v.mode
+    status=("USB disconnected" if v.goal=="Recovery" else "USB transitioning") if v.phase=="transition" else "DFU confirmed" if v.confirmed else "DFU detected" if v.mode=="DFU" else "Recovery confirmed" if v.recovery_confirmed and not v.active else "USB detected \xb7 "+v.mode
     d.text((x+31,y+16),status,font=font(13,True),fill=WHITE,anchor="lm")
-    version_text=("iOS "+v.ios_version+(" Â· last seen" if v.version_source=="last verified" else "")) if v.ios_version else ("USB transition Â· guide retained" if v.phase=="transition" else "iOS: not reported")
+    version_text=("iOS "+v.ios_version+(" \xb7 last seen" if v.version_source=="last verified" else "")) if v.ios_version else ("USB transition \xb7 guide retained" if v.phase=="transition" else "iOS: not reported")
     d.text((x,y+38),version_text,font=font(11),fill=(162,186,215))
     if v.phase in ("detected","verifying","confirmed","waiting"):
-        d.text((570,y+44),"Show more  â€º",font=font(11,True),fill=CYAN,anchor="rm")
+        d.text((570,y+44),"Show more  \u203a",font=font(11,True),fill=CYAN,anchor="rm")
         targets["more"]=(478,y+34,572,y+59)
     iy=y+55
     if v.active:
         preparing=v.phase=="preparing" or (v.goal=="Recovery" and v.step==0)
-        d.text((x,iy),("RECOVERY Â· GET READY" if preparing else "RECOVERY Â· STEP %d / %d"%(v.step,v.total)) if v.goal=="Recovery" else ("GET READY" if v.phase=="preparing" else "STEP %d / %d"%(v.step,v.total)),font=font(11,True),fill=CYAN)
+        d.text((x,iy),("RECOVERY \xb7 GET READY" if preparing else "RECOVERY \xb7 STEP %d / %d"%(v.step,v.total)) if v.goal=="Recovery" else ("GET READY" if v.phase=="preparing" else "STEP %d / %d"%(v.step,v.total)),font=font(11,True),fill=CYAN)
         wrap(d,v.instruction,x,iy+17,267,14,WHITE,False,3)
         clock=(("Waiting for USB disconnect" if v.step==1 else "Waiting for Recovery USB") if v.goal=="Recovery" else ("Waiting for DFU" if v.phase=="transition" else "Watching USB transition")) if v.remaining is None else "%0.1f sec remaining"%v.remaining
         if preparing:
@@ -284,7 +284,7 @@ def render(v,phase=0,hover=""):
             d.text((x+103,301),"SEC REMAINING",font=font(10,True),fill=MUTED)
         d.rounded_rectangle((x,319,570,325),3,fill=(35,53,75))
         if v.progress:d.rounded_rectangle((x,319,x+max(6,270*v.progress/100),325),3,fill=CYAN)
-        if v.can_next:button("next",(x,340,x+126,377),"Next  â€º")
+        if v.can_next:button("next",(x,340,x+126,377),"Next  \u203a")
         else:
             d.text((x,357),"Get in position" if preparing else ("Follow the instructions" if v.goal=="Recovery" and not v.highlight else "Follow the gesture"),font=font(12),fill=MUTED,anchor="lm")
         button("reset",(438,340,570,377),"Restart")
@@ -367,7 +367,7 @@ def detail_fields(v,product,extra=None):
     fields={"Device":v.title,"Mode":v.mode,"Product":product or "Not reported",
             "iOS version":v.ios_version or "Not reported in "+v.mode,
             "Version source":v.version_source or "Unavailable",
-            "Hardware / board":"Readingâ€¦","Build":"Readingâ€¦"}
+            "Hardware / board":"Reading\u2026","Build":"Reading\u2026"}
     fields.update(extra or {})
     return fields
 
@@ -379,7 +379,7 @@ def render_details(base,v,product,extra=None):
     d.text((x+22,y+18),"Device information",font=font(20,True),fill=WHITE)
     d.line((x+21,y+52,x+w-21,y+52),fill=(65,94,124))
     targets={"close_details":(x+w-47,y+12,x+w-14,y+44),"done_details":(x+w-126,y+h-49,x+w-18,y+h-12)}
-    for key,label in (("close_details","Ã—"),("done_details","Done")):
+    for key,label in (("close_details","\xd7"),("done_details","Done")):
         a,b,c,e=targets[key];im.alpha_composite(glass_surface(c-a+1,e-b+1,key=="done_details",True,False,9),(a,b))
         d=ImageDraw.Draw(im);d.text(((a+c)//2,(b+e)//2),label,font=font(14,True),fill=WHITE,anchor="mm")
     fields=detail_fields(v,product,extra)

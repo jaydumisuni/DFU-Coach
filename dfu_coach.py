@@ -1,4 +1,4 @@
-"""TTG DFU Coach â€” non-destructive, local Apple USB observation and physical-button guidance."""
+"""TTG DFU Coach \u2014 non-destructive, local Apple USB observation and physical-button guidance."""
 from __future__ import annotations
 import json, os, re, subprocess, sys, threading, time
 from dataclasses import dataclass
