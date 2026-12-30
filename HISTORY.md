@@ -89,3 +89,9 @@ Reconstruction fixture verification: 52 tests passed.
 Five-second preparation, automatic steps, bounded USB transition observation and moving ring.
 
 Reconstruction fixture verification: 58 tests passed.
+
+## V16: faster native detection and in-window details
+
+Present USB device enumeration, separate metadata worker, stronger animated ring and direct in-window modal.
+
+Reconstruction fixture verification: 61 tests passed.

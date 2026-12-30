@@ -101,8 +101,19 @@ def ring(im,cx,cy,rx,ry,phase,animated=True):
         power=(.25+.70*front+.15*max(0,math.cos(t-phase)))*(1 if animated else .76)
         d.line((pts[j],pts[j+1]),fill=(*mix((15,46,75),col,min(1,power)),255),width=3 if front>0 else 1)
     if animated:
-        x,y=cx+rx*math.cos(phase),cy+ry*math.sin(phase)
-        d.ellipse((x-2,y-2,x+2,y+2),fill=(*WHITE,255))
+        # A luminous moving sweep, not a tiny point; trailing arc fades naturally.
+        sweep=phase*1.7
+        trail=Image.new("RGBA",im.size); td=ImageDraw.Draw(trail)
+        for j in range(32):
+            t=sweep-1.08+(j/32)*1.08; tt=t+1.08/32
+            a=(cx+rx*math.cos(t),cy+ry*math.sin(t))
+            b=(cx+rx*math.cos(tt),cy+ry*math.sin(tt))
+            energy=(j+1)/32
+            td.line((a,b),fill=(*mix(CYAN,WHITE,energy),round(220*energy)),width=3+round(7*energy))
+        im.alpha_composite(trail.filter(ImageFilter.GaussianBlur(5)))
+        im.alpha_composite(trail);d=ImageDraw.Draw(im)
+        x,y=cx+rx*math.cos(sweep),cy+ry*math.sin(sweep)
+        d.ellipse((x-4,y-4,x+4,y+4),fill=(*WHITE,255))
     for j in range(26 if animated else 10):
         t=j*2.39996; pulse=.5+.5*math.sin(phase+j*.67)
         x=cx+(rx+5+(j%5)*4)*math.cos(t);y=cy+(ry+3+(j%7)*3)*math.sin(t)-4
@@ -311,42 +322,36 @@ def trim_native_corners(root):
     if not u.SetWindowRgn(hwnd,region,True):g.DeleteObject(region);return False
     return True
 
-def build_details_popup(root,v,product,on_close=lambda:None,hidden=False):
-    import tkinter as tk
-    pop=tk.Toplevel(root)
-    if hidden:pop.withdraw()
-    pop.title("Device information");pop.transient(root);pop.resizable(False,False);pop.overrideredirect(True)
-    try:pop.attributes("-alpha",.98)
-    except tk.TclError:pass
-    pop.configure(bg="#101d31")
-    xx=root.winfo_x()+(W-380)//2;yy=root.winfo_y()+(H-288)//2
-    pop.geometry(f"380x288{xx:+d}{yy:+d}")
-    # Native popup centers over the coach. Existing data is shown immediately.
-    def close_details():
-        on_close();pop.destroy()
-    pop.protocol("WM_DELETE_WINDOW",close_details);pop.bind("<Escape>",lambda e:close_details())
-    header=tk.Frame(pop,bg="#101d31");header.pack(fill="x",padx=18,pady=(13,8))
-    head=tk.Label(header,text="Device information",bg="#101d31",fg="#f7faff",font=("Segoe UI",16,"bold"));head.pack(side="left")
-    xbtn=tk.Button(header,text="Ã—",command=close_details,bg="#203953",fg="#f1f7ff",activebackground="#35536f",activeforeground="#ffffff",relief="flat",font=("Segoe UI",11,"bold"),padx=8);xbtn.pack(side="right")
-    tk.Frame(pop,height=1,bg="#34516b").pack(fill="x",padx=18)
-    if not hidden:pop.after(100,lambda:trim_native_corners(pop))
-    body=tk.Frame(pop,bg="#101d31");body.pack(fill="both",expand=True,padx=18,pady=(6,0))
-    fields=[("Device",v.title),("Mode",v.mode),("Product",product or "Not reported"),
-            ("iOS version",v.ios_version or "Not reported in "+v.mode),
-            ("Version source",v.version_source or "Unavailable"),("Hardware / board","Readingâ€¦"),("Build","Readingâ€¦")]
-    vv={}
-    for i,(name,value) in enumerate(fields):
-        tk.Label(body,text=name,bg="#101d31",fg="#99afc7",font=("Segoe UI",10),anchor="w").grid(row=i,column=0,sticky="w",pady=2)
-        var=tk.StringVar(value=value);vv[name]=var
-        tk.Label(body,textvariable=var,bg="#101d31",fg="#edf7ff",font=("Segoe UI",10),anchor="w",wraplength=210).grid(row=i,column=1,sticky="w",padx=(12,0),pady=2)
-    closebtn=tk.Button(pop,text="Done",command=close_details,bg="#203953",fg="#f1f7ff",activebackground="#35536f",activeforeground="#ffffff",relief="flat",font=("Segoe UI",10,"bold"),padx=20,pady=4)
-    closebtn.pack(anchor="e",padx=18,pady=(5,10))
-    return pop,vv
+def detail_fields(v,product,extra=None):
+    fields={"Device":v.title,"Mode":v.mode,"Product":product or "Not reported",
+            "iOS version":v.ios_version or "Not reported in "+v.mode,
+            "Version source":v.version_source or "Unavailable",
+            "Hardware / board":"Readingâ€¦","Build":"Readingâ€¦"}
+    fields.update(extra or {})
+    return fields
+
+def render_details(base,v,product,extra=None):
+    # Render inside the native coach window. No independent OS popup to hide.
+    im=base.copy();im.alpha_composite(Image.new("RGBA",im.size,(3,8,18,175)))
+    d=ImageDraw.Draw(im);x,y=68,45;w,h=460,335
+    im.alpha_composite(glass_surface(w,h,False,True,False,17),(x,y));d=ImageDraw.Draw(im)
+    d.text((x+22,y+18),"Device information",font=font(20,True),fill=WHITE)
+    d.line((x+21,y+52,x+w-21,y+52),fill=(65,94,124))
+    targets={"close_details":(x+w-47,y+12,x+w-14,y+44),"done_details":(x+w-126,y+h-49,x+w-18,y+h-12)}
+    for key,label in (("close_details","Ã—"),("done_details","Done")):
+        a,b,c,e=targets[key];im.alpha_composite(glass_surface(c-a+1,e-b+1,key=="done_details",True,False,9),(a,b))
+        d=ImageDraw.Draw(im);d.text(((a+c)//2,(b+e)//2),label,font=font(14,True),fill=WHITE,anchor="mm")
+    fields=detail_fields(v,product,extra)
+    for i,(name,value) in enumerate(fields.items()):
+        ry=y+65+i*30
+        d.text((x+22,ry),name,font=font(12,True),fill=MUTED)
+        wrap(d,str(value),x+178,ry,w-198,13,WHITE,False,1)
+    return im,targets
 
 def gui():
     import tkinter as tk
     from PIL import ImageTk
-    root=tk.Tk();root.title("THETECHGUY TOOL | DFU COACH")
+    root=tk.Tk();root.title("DFU Coach")
     root.geometry(centered_geometry(primary_workarea(root)));root.resizable(False,False)
     root.configure(bg="#0b1829");root.overrideredirect(True)
     # Subtle transparency, not a claim of Windows compositor blur.
@@ -359,40 +364,52 @@ def gui():
     canvas.pack(fill="both",expand=True)
     image_id=canvas.create_image(0,0,anchor="nw")
     q=Queue(maxsize=1);stop=threading.Event();more_event=threading.Event();details_queue=Queue();s=Coach();ui={"targets":{},"hover":"","drag":None,"photo":None,"min":False,"last_phase":None,"last_image":None,"fade_from":None,"fade_start":0.}
-    def worker():
-        key=None;product=None;seq=0;last_try=0.;version=None;continuity=None
+    jobs=Queue(maxsize=1);results=Queue()
+    def offer_latest(queue,value):
+        try:queue.put_nowait(value)
+        except __import__("queue").Full:
+            try:queue.get_nowait()
+            except Empty:pass
+            try:queue.put_nowait(value)
+            except __import__("queue").Full:pass
+    def metadata_worker():
         while not stop.is_set():
+            try:generation,key,row,more=jobs.get(timeout=.2)
+            except Empty:continue
+            evidence=None
             try:
-                rows=core.scan_windows();ts=time.monotonic();new=(rows[0].identity,rows[0].mode) if len(rows)==1 else None
-                if new!=key or (new is not None and product is None and ts-last_try>=3):
-                    key=new;last_try=ts;ev=core.model_details_for(rows[0]) if key else None;product=ev.product if ev else None;version=ev.version if ev else None;continuity=ev.continuity if ev else None
-                    # Confirm model lookup still pertains to the currently selected endpoint.
-                    if key and product:
-                        check=core.scan_windows();ts=time.monotonic()
-                        if len(check)!=1 or (check[0].identity,check[0].mode)!=key:rows=check;product=None;key=None;version=None;continuity=None
-                        else:rows=check
-                if more_event.is_set():
-                    more_event.clear()
-                    if len(rows)==1:
-                        target=rows[0].identity
-                        evidence=core.model_details_for(rows[0],more=True)
-                        check=core.scan_windows()
-                        if len(check)==1 and check[0].identity==target and check[0].mode==rows[0].mode:
-                            details_queue.put((target,evidence.product,evidence.version,evidence.hardware,evidence.build))
-                        else:details_queue.put((None,None,None,None,None))
-                    else:details_queue.put((None,None,None,None,None))
-                err=None
-            except Exception:
-                key=None;product=None;version=None;continuity=None;rows=[];ts=time.monotonic();err="USB detection unavailable; retrying"
-            seq+=1
-            # Don't replay a backlog of old scans after a suspended window.
-            try:q.put_nowait((rows,product,seq,ts,err,version,continuity))
-            except __import__("queue").Full:
-                try:q.get_nowait()
-                except Empty:pass
-                try:q.put_nowait((rows,product,seq,ts,err,version,continuity))
-                except __import__("queue").Full:pass
-            stop.wait(1.5)
+                before=core.scan_windows()
+                if len(before)==1 and (before[0].identity,before[0].mode)==key:
+                    evidence=core.model_details_for(row,more=more)
+                    after=core.scan_windows()
+                    if len(after)!=1 or (after[0].identity,after[0].mode)!=key:evidence=None
+            except Exception:pass
+            results.put((generation,key,more,evidence))
+    def worker():
+        key=None;generation=0;product=None;seq=0;version=None;continuity=None;last_try=0.
+        while not stop.is_set():
+            ts=time.monotonic()
+            try:rows=core.scan_windows();ts=time.monotonic();err=None
+            except Exception:rows=[];ts=time.monotonic();err="USB detection unavailable; retrying"
+            new=(rows[0].identity,rows[0].mode) if len(rows)==1 else None
+            changed=new!=key
+            if changed:
+                key=new;generation+=1;product=None;version=None;continuity=None;last_try=0.
+            try:
+                while True:
+                    g,k,more,evidence=results.get_nowait()
+                    if g!=generation or k!=key:continue
+                    if evidence and evidence.product:
+                        product=evidence.product;version=evidence.version;continuity=evidence.continuity
+                    if more:
+                        details_queue.put((key,product,version,evidence.hardware if evidence else None,evidence.build if evidence else None))
+            except Empty:pass
+            seq+=1;offer_latest(q,(rows,product,seq,ts,err,version,continuity))
+            want_more=more_event.is_set()
+            if want_more:more_event.clear()
+            if key and (changed or want_more or (product is None and ts-last_try>=3)):
+                last_try=ts;offer_latest(jobs,(generation,key,rows[0],want_more))
+            stop.wait(.25)
     def close():
         stop.set();root.destroy()
     def minimize():
@@ -400,15 +417,12 @@ def gui():
     def restore(event):
         if ui["min"] and root.state()=="normal":
             ui["min"]=False;root.after_idle(lambda:(root.overrideredirect(True),root.after(100,trim_corners)))
+    def close_details():
+        ui["details_open"]=False;ui["details_extra"]={};ui["detail_identity"]=None
     def show_more():
         v=s.view(time.monotonic())
         if v.active or len(s.rows)!=1:return
-        if ui.get("popup") is not None:
-            try:ui["popup"].destroy()
-            except tk.TclError:pass
-        def on_close():ui["popup"]=None;ui["detail_vars"]=None
-        pop,vv=build_details_popup(root,v,s.product,on_close)
-        ui["popup"]=pop;ui["detail_vars"]=vv;ui["detail_identity"]=s.rows[0].identity;more_event.set()
+        ui["details_open"]=True;ui["details_extra"]={};ui["detail_identity"]=(s.rows[0].identity,s.rows[0].mode);more_event.set()
     def hit(e):
         return next((k for k,(x,y,X,Y) in ui["targets"].items() if x<=e.x<=X and y<=e.y<=Y),"")
     def click(e):
@@ -418,6 +432,7 @@ def gui():
         elif k=="start":s.start(now)
         elif k=="next":s.next(now)
         elif k=="more":show_more()
+        elif k in ("close_details","done_details"):close_details()
         elif k=="reset":
             if s.view(now).confirmed:close()
             else:s.reset()
@@ -433,19 +448,13 @@ def gui():
         except Empty:pass
         try:
             while True:
-                identity,product,version,hardware,build=details_queue.get_nowait()
-                vv=ui.get("detail_vars")
-                if vv is not None and identity==ui.get("detail_identity") and len(s.rows)==1 and s.rows[0].identity==identity:
-                    vv["Hardware / board"].set(hardware or "Not reported")
-                    vv["Build"].set(build or "Not reported")
-                    if version:vv["iOS version"].set(version);vv["Version source"].set("Device reported")
-                elif vv is not None:
-                    vv["Hardware / board"].set("Device changed");vv["Build"].set("Not reported")
+                key,product,version,hardware,build=details_queue.get_nowait()
+                if ui.get("details_open") and key==ui.get("detail_identity") and len(s.rows)==1 and (s.rows[0].identity,s.rows[0].mode)==key:
+                    ui["details_extra"]={"Hardware / board":hardware or "Not reported","Build":build or "Not reported"}
+                    if version:ui["details_extra"].update({"iOS version":version,"Version source":"Device reported"})
         except Empty:pass
-        vv=ui.get("detail_vars")
-        if vv is not None and (len(s.rows)!=1 or s.rows[0].identity!=ui.get("detail_identity")):
-            vv["Mode"].set("Disconnected / changed");vv["Version source"].set("Last observation only")
-        now=time.monotonic();v=s.view(now);img,targets=render(v,(now*1.7)%(math.tau),ui["hover"])
+        if ui.get("details_open") and (len(s.rows)!=1 or (s.rows[0].identity,s.rows[0].mode)!=ui.get("detail_identity")):close_details()
+        now=time.monotonic();v=s.view(now);img,targets=render(v,now*1.7,ui["hover"])
         if ui["last_phase"]=="discovery" and v.phase=="detected" and ui["last_image"] is not None:
             ui["fade_from"]=ui["last_image"];ui["fade_start"]=now
         if v.active or v.phase in ("transition","verifying","confirmed"):ui["fade_from"]=None
@@ -454,11 +463,13 @@ def gui():
             ratio=min(1.,max(0.,(now-ui["fade_start"])/.18))
             if ratio<1:img=Image.blend(ui["fade_from"],img,ratio*ratio*(3-2*ratio));targets={}
             else:ui["fade_from"]=None
+        if ui.get("details_open"):
+            img,targets=render_details(img,v,s.product,ui.get("details_extra"))
         ui["targets"]=targets;ui["photo"]=ImageTk.PhotoImage(img);canvas.itemconfigure(image_id,image=ui["photo"])
         root.after(55,tick)
     canvas.bind("<Button-1>",click);canvas.bind("<Motion>",move);canvas.bind("<B1-Motion>",drag);canvas.bind("<ButtonRelease-1>",lambda e:ui.update(drag=None))
-    root.bind("<Map>",restore);root.bind("<Escape>",lambda e:close());root.bind("<Return>",lambda e:s.next(time.monotonic()) if s.active else s.start(time.monotonic()))
-    root.protocol("WM_DELETE_WINDOW",close);threading.Thread(target=worker,daemon=True).start();root.after(100,trim_corners);root.after(100,tick);root.mainloop()
+    root.bind("<Map>",restore);root.bind("<Escape>",lambda e:close_details() if ui.get("details_open") else close());root.bind("<Return>",lambda e:close_details() if ui.get("details_open") else (s.next(time.monotonic()) if s.active else s.start(time.monotonic())))
+    root.protocol("WM_DELETE_WINDOW",close);threading.Thread(target=metadata_worker,daemon=True).start();threading.Thread(target=worker,daemon=True).start();root.after(100,trim_corners);root.after(100,tick);root.mainloop()
 
 def fixture_frames(out):
     out=Path(out);out.mkdir(parents=True,exist_ok=False)
@@ -474,6 +485,10 @@ def fixture_frames(out):
     s.observe([],None,2,10);save("15-modern-hold-both",s,10)
     s.observe([],None,3,15);save("16-modern-release",s,15)
     s=Coach();s.observe([core.Endpoint("F","Recovery","Apple")],"iPhone9,1",1,1);s.start(1);save("17-iphone7-prepare",s,1);save("18-iphone7-hold",s,6);s.observe([core.Endpoint("F","Recovery","Apple")],"iPhone9,1",2,14);save("19-iphone7-release",s,14)
+    s=Coach();s.observe([core.Endpoint("G","Recovery","Apple")],"iPhone8,4",1,1);v=s.view(1)
+    render(v,0)[0].save(out/"20-ring-first.png");render(v,2)[0].save(out/"21-ring-next.png")
+    modal,_=render_details(render(v,0)[0],v,s.product,{"Hardware / board":"n69ap","Build":"Not reported"});modal.save(out/"22-show-more.png")
+
 
 
 
@@ -508,11 +523,18 @@ def native_details_proof(out):
     root=tk.Tk();root.withdraw();root.geometry(centered_geometry(primary_workarea(root)));root.update_idletasks()
     try:
         s=Coach();s.observe([core.Endpoint("fixture","Recovery","Apple")],"iPhone8,4",1,1)
-        pop,vars_=build_details_popup(root,s.view(1),s.product,hidden=True);pop.update_idletasks()
-        info={k:v.get() for k,v in vars_.items()}
+        from PIL import ImageTk
+        v=s.view(1);base,_=render(v,0)
+        extra={"Hardware / board":"n69ap","Build":"Not reported"}
+        modal,targets=render_details(base,v,s.product,extra)
+        assert set(targets)=={"close_details","done_details"}
+        assert modal.tobytes()!=base.tobytes()
+        canvas=tk.Canvas(root,width=W,height=H);canvas.pack()
+        photo=ImageTk.PhotoImage(modal);canvas.create_image(0,0,anchor="nw",image=photo);root.update_idletasks()
+        info=detail_fields(v,s.product,extra)
         assert info["Product"]=="iPhone8,4" and info["Mode"]=="Recovery"
         assert "Not reported" in info["iOS version"]
         assert len(info)==7
         Path(out).open("x",encoding="utf-8").write(json.dumps(info))
-        pop.destroy()
+        modal.save(Path(out).with_suffix(".png"))
     finally:root.destroy()

@@ -82,10 +82,32 @@ def _run(argv, timeout=8):
     p=subprocess.run(argv,capture_output=True,text=True,encoding="utf-8",errors="replace",timeout=timeout,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
     if p.returncode: raise RuntimeError("Read-only device query failed")
     return p.stdout
-def scan_windows():
+def parse_present_usb(multisz):
+    return parse_usb([{"id":v,"name":"Apple mobile device"} for v in multisz.split("\0") if v.upper().startswith("USB\\VID_05AC&PID_")])
+def scan_windows_legacy():
     if os.name!="nt": raise RuntimeError("Windows USB detector required")
     exe=Path(os.environ.get("SystemRoot",r"C:\Windows"))/"System32"/"WindowsPowerShell"/"v1.0"/"powershell.exe"
     return parse_usb(json.loads(_run([str(exe),"-NoProfile","-NonInteractive","-Command",_PS])))
+def scan_windows():
+    # Configuration Manager: enumerate present USB devnodes, never open devices.
+    if os.name!="nt": raise RuntimeError("Windows USB detector required")
+    import ctypes as C
+    from ctypes import wintypes as W
+    cfg=C.WinDLL("cfgmgr32")
+    size=cfg.CM_Get_Device_ID_List_SizeW
+    size.argtypes=[C.POINTER(W.ULONG),W.LPCWSTR,W.ULONG];size.restype=W.ULONG
+    get=cfg.CM_Get_Device_ID_ListW
+    get.argtypes=[W.LPCWSTR,W.LPWSTR,W.ULONG,W.ULONG];get.restype=W.ULONG
+    flags=0x101  # CM_GETIDLIST_FILTER_ENUMERATOR | CM_GETIDLIST_FILTER_PRESENT
+    for _ in range(3):
+        count=W.ULONG()
+        rc=size(C.byref(count),"USB",flags)
+        if rc or not 0<count.value<=1048576:raise RuntimeError("USB enumeration unavailable")
+        buf=C.create_unicode_buffer(count.value)
+        rc=get("USB",buf,count.value,flags)
+        if rc==0:return parse_present_usb(buf[:])
+        if rc!=0x1A:raise RuntimeError("USB enumeration unavailable")
+    raise RuntimeError("USB enumeration changed during read")
 def model_details_for(ep,more=False):
     from xray_apple_identity import query_product_details, ProductEvidence
     local=Path(sys.executable).parent if getattr(sys,"frozen",False) else Path(__file__).resolve().parent
