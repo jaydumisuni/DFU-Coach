@@ -93,7 +93,7 @@ class Coach:
         self.identity=None; self.selected=None; self.confirm=core.Confirmation()
         self.ios_version=None;self.version_source="";self.last_version=None
         self.confirmed=False; self.active=False; self.steps=[]; self.i=0
-        self.deadline=None; self.finished=False; self.transition_since=None
+        self.deadline=None; self.finished=False; self.transition_since=None;self.pending_visual=None
     def _fresh(self,now):
         return math.isfinite(now) and 0<=now-self.ts<=10 and not self.error
     def _known(self):
@@ -102,18 +102,23 @@ class Coach:
         if self._known():return self._known()[1:]
         return (None,None)
     def reset(self):
-        self.active=False; self.steps=[]; self.i=0; self.deadline=None; self.finished=False; self.transition_since=None
+        self.active=False; self.steps=[]; self.i=0; self.deadline=None; self.finished=False; self.transition_since=None;self.pending_visual=None
     def observe(self,rows,product,seq,ts,error=None,version=None,continuity=None):
         if seq<=self.seq or not math.isfinite(ts) or ts<=self.ts:return
         self.seq=seq; self.ts=ts; self.error=error
         rows=list(rows) if not error else []
         identity=rows[0].identity if len(rows)==1 else None
-        if not rows and self.active and not error and self.deadline is not None:
+        if not rows and (self.active or self.finished) and not error and (self.deadline is not None or self.transition_since is not None):
             if self.transition_since is None:self.transition_since=ts
             self.rows=[]; self.confirmed=self.confirm.update([])
             return
         if identity!=self.identity:
-            self.reset(); self.selected=None; self.product=None;self.ios_version=None;self.version_source=""
+            visual=None
+            if len(rows)==1 and rows[0].mode=="DFU" and (self.active or self.finished) and self.product and (product is None or product==self.product):
+                last_asset,last_family=self._layout()
+                guide_index=min(self.i,max(0,len(self.steps)-1))
+                visual=(last_asset,last_family,self.product,step_buttons(last_family,self.product,guide_index))
+            self.reset(); self.pending_visual=visual;self.selected=None; self.product=None;self.ios_version=None;self.version_source=""
         self.transition_since=None
         self.identity=identity; self.rows=rows
         if identity is not None and product is not None:
@@ -128,7 +133,8 @@ class Coach:
                 self.ios_version=None;self.version_source=""
 
         self.confirmed=self.confirm.update(rows)
-        if self.confirmed:self.reset()
+        if self.confirmed:
+            visual=self.pending_visual;self.reset();self.pending_visual=visual
         elif len(rows)!=1 or error:self.reset()
     def start(self,now):
         if not self._fresh(now) or len(self.rows)!=1 or self.rows[0].mode=="DFU" or self.confirmed:return False
@@ -150,7 +156,7 @@ class Coach:
         if self.active and self._fresh(now) and self.deadline is None:
             self.i+=1;self._enter(now)
     def tick(self,now):
-        if not self._fresh(now) or (self.transition_since is not None and now-self.transition_since>6):
+        if not self._fresh(now) or (self.transition_since is not None and now-self.transition_since>15):
             self.reset();self.confirm.update([]);self.confirmed=False
         elif self.active and self.deadline is not None and now>=self.deadline:
             self.i+=1;self._enter(now)
@@ -160,15 +166,20 @@ class Coach:
             return View(phase,title,mode,asset,family,active,confirmed,can_start,unknown,instruction,step,total,remaining,progress,can_next,highlight,ios_version if ios_version is not None else (self.ios_version if phase in ("detected","coaching","waiting","verifying","confirmed") else None),version_source or (self.version_source if phase in ("detected","coaching","waiting","verifying","confirmed") else ""))
         if not self._fresh(now):
             return v("discovery","Looking for your device",instruction=self.error or "Waiting for a fresh USB observation...")
-        if len(self.rows)==0 and self.active and self.transition_since is not None:
-            txt,duration=self.steps[self.i];left=max(0,self.deadline-now) if self.deadline is not None else None
-            return v("transition","USB transition",active=True,instruction=txt,step=self.i+1,total=len(self.steps),remaining=left,progress=min(99,int(100*self.i/len(self.steps))))
+        if len(self.rows)==0 and (self.active or self.finished) and self.transition_since is not None:
+            asset,family=self._layout()
+            guide_index=min(self.i,len(self.steps)-1)
+            txt,duration=self.steps[guide_index];left=max(0,self.deadline-now) if self.deadline is not None else None
+            if self.finished:txt="Waiting for DFU confirmation. Keep the device connected."
+            return v("transition","USB transition",asset=asset,family=family,active=True,instruction=txt,step=guide_index+1,total=len(self.steps),remaining=left,progress=min(99,int(100*self.i/len(self.steps))),highlight=step_buttons(family,self.product,guide_index))
         if len(self.rows)==0:return v("discovery","Looking for your device",instruction="Connect your iPhone or iPad using USB.")
         if len(self.rows)>1:return v("ambiguous","Multiple devices detected",instruction="Disconnect the extra Apple devices to continue.")
         ep=self.rows[0];known=self._known();asset,family=self._layout()
         title=known[0] if known else (self.product or "Apple mobile device")
+        if ep.mode=="DFU" and self.pending_visual and not asset:
+            asset, family=self.pending_visual[:2]
         if self.confirmed:return v("confirmed",title,ep.mode,asset,family,confirmed=True,instruction="DFU confirmed by two fresh USB observations. You may release the buttons.",progress=100)
-        if ep.mode=="DFU":return v("verifying",title,ep.mode,asset,family,instruction="DFU detected. Checking again...")
+        if ep.mode=="DFU":return v("verifying",title,ep.mode,asset,family,instruction="DFU detected. Keep holding until confirmation." if self.pending_visual else "DFU detected. Checking again...",highlight=self.pending_visual[3] if self.pending_visual else ())
         if self.active:
             txt,duration=self.steps[self.i]; left=max(0,self.deadline-now) if self.deadline is not None else None
             hi=step_buttons(family,self.product,self.i)

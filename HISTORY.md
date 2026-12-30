@@ -65,3 +65,9 @@ Reconstruction fixture verification: 37 tests passed.
 Refine the glass surfaces and controls, report actual OS version only when exposed.
 
 Reconstruction fixture verification: 44 tests passed.
+
+## V12: retain guidance across USB transitions
+
+Transparent icon and continuous phone illustration during expected device re-enumeration.
+
+Reconstruction fixture verification: 47 tests passed.

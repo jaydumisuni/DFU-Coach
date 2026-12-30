@@ -80,14 +80,14 @@ class V5Tests(unittest.TestCase):
             self.s.tick(t)
         self.assertFalse(self.s.view(30).confirmed)
         self.assertLess(self.s.view(30).progress,100)
-    def test_brief_usb_transition_preserves_timed_guidance_without_phone(self):
+    def test_brief_usb_transition_retains_guidance_phone(self):
         self.observe([self.ep()],'iPhone9,1')
         self.s.start(1); self.s.next(1)
         self.observe([],None,2,3)
         v=self.s.view(3)
         self.assertTrue(v.active)
         self.assertEqual(v.phase,'transition')
-        self.assertIsNone(v.asset)
+        self.assertEqual(v.asset,"home-button-phone.png")
         self.assertFalse(v.confirmed)
         self.observe([self.ep('DFU','B')],None,3,5)
         self.assertFalse(self.s.view(5).confirmed)
