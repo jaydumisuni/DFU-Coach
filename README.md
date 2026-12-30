@@ -23,7 +23,7 @@ python -m pip install -r requirements.txt
 python dfu_coach.py
 ```
 
-For model identification, obtain legitimate compatible Windows builds of the [libimobiledevice](https://github.com/libimobiledevice/libimobiledevice) and [libirecovery](https://github.com/libimobiledevice/libirecovery) utilities from their respective maintainers. Put the required executables and their matching dependencies in an `apple` directory beside the app, or set `DFU_COACH_APPLE_TOOLS` to their installed directory. These third-party binaries are intentionally not distributed here. Apple's normal Windows device-driver support may be required. Unknown or ambiguously connected devices do not get an unverified button sequence.
+For model identification, obtain legitimate compatible Windows builds of the [libimobiledevice](https://github.com/libimobiledevice/libimobiledevice) and [libirecovery](https://github.com/libimobiledevice/libirecovery) utilities from their respective maintainers. Put the required executables and their matching dependencies in an `apple` directory beside the app, or set `DFU_COACH_APPLE_TOOLS` to their installed directory. V18/V18.1 did not distribute these helpers. The V18.2 portable candidate is designed to bundle an officially sourced helper/DLL set with separate corresponding-source and license notices. Source builds still use the explicit directory configuration above. Apple's normal Windows device-driver support may be required. Unknown or ambiguously connected devices do not get an unverified button sequence.
 
 ## Tests
 
