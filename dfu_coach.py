@@ -10,7 +10,8 @@ class Endpoint:
     mode: str
     name: str
 
-_NORMAL={0x1290,0x1291,0x1292,0x1293,0x1294,0x1296,0x1297,0x1298,0x1299,0x129A,0x129C,0x12A0,0x12A1,0x12A2,0x12A3,0x12A4,0x12A5,0x12A6,0x12A7,0x12A8,0x12A9,0x12AA,0x12AB,0x12AC,0x12AD,0x12AE,0x12AF}
+# Standard USBMux mobile-device product range; a ProductType is still required for guidance.
+_NORMAL=set(range(0x1290,0x12B0))
 _RECOVERY={0x1280,0x1281,0x1282,0x1283}
 def parse_usb(rows):
     if not isinstance(rows,list): return []
@@ -43,6 +44,8 @@ def extract_product(txt):
     return val if re.fullmatch(r"(?:iPhone|iPad|iPod)\d+,\d+",val) else None
 
 def family_for(product):
+    from device_catalog import IPAD_MODELS
+    if product in IPAD_MODELS:return IPAD_MODELS[product][2]
     m=re.fullmatch(r"iPhone(\d+),(\d+)", product or "")
     if m:
         major=int(m[1])
@@ -69,7 +72,9 @@ def guide_for(family):
         ]
     if family=="iPhone 7":
         return [("Hold Side and Volume Down together.",8),("Release Side; keep holding Volume Down.",10)]
-    if family in ("Home","iPad with Home"):
+    if family=="iPad with Home":
+        return [("Hold Home and Top together.",10),("Release Top; keep holding Home.",10)]
+    if family=="Home":
         return [("Hold Home and Power together.",10),("Release Power; keep holding Home.",10)]
     return []
 
@@ -77,6 +82,13 @@ def guide_for(family):
 # iPhone" and "Put your device in recovery mode." No reset or restore steps.
 # https://support.apple.com/en-us/118430
 def recovery_guide_for(family):
+    # Apple Support 108925: iPad uses the connected sequence, not the iPhone shortcut.
+    if family=="iPad without Home":
+        return [("Quickly press and release the volume button closest to Top.",1.5),
+                ("Quickly press and release the volume button farthest from Top.",1.5),
+                ("Hold Top until the cable/computer screen appears.",None)]
+    if family=="iPad with Home":
+        return [("Hold Home and Top together until the cable/computer screen appears.",None)]
     button={"Face ID / iPhone 8+":"Side","iPhone 7":"Volume Down","Home":"Home"}.get(family)
     if button is None:return []
     return [

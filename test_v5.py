@@ -36,8 +36,8 @@ class V5Tests(unittest.TestCase):
         self.assertTrue(self.s.start(3))
     def test_ipad_does_not_render_phone(self):
         self.observe([self.ep()],'iPad13,1')
-        self.assertIsNone(self.s.view(1).asset)
-        self.assertFalse(self.s.start(1))
+        self.assertEqual(self.s.view(1).asset,'ipad-modern.png')
+        self.assertTrue(self.s.start(1))
     def test_multiple_denies(self):
         self.observe([self.ep(),self.ep(id='B')],'iPhone10,3')
         self.assertEqual(self.s.view(1).phase,'ambiguous')

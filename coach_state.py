@@ -41,17 +41,26 @@ for codes,name in [
 ]:
     _add(codes,name,F,S)
 
+from device_catalog import IPAD_MODELS, IPHONE_ADDITIONS
+KNOWN.update(IPAD_MODELS)
+KNOWN.update(IPHONE_ADDITIONS)
+
 CHOICES={
  "iPhone with Face ID":(F,S),
  "iPhone 8 / SE (2nd/3rd gen)":(H,S),
  "iPhone 7":(H,"iPhone 7"),
  "Older iPhone with Home":(H,"Home"),
- "iPad without Home":(None,"iPad without Home"),
- "iPad with Home":(None,"iPad with Home"),
+ "iPad without Home":("ipad-modern.png","iPad without Home"),
+ "iPad with Home":("ipad-home.png","iPad with Home"),
 }
 def step_buttons(family,product,index,goal="DFU"):
     """Action semantics track the validated physical sequence, not prose parsing."""
     if goal=="Recovery":
+        if family=="iPad without Home":
+            seq=((("up","tap"),),(("down","tap"),),(("power_top","hold"),))
+            return seq[index] if 0<=index<len(seq) else ()
+        if family=="iPad with Home":
+            return (("home","hold"),("power_top","hold")) if index==0 else ()
         button={S:"side","iPhone 7":"down","Home":"home"}.get(family)
         seq=((),((button,"hold"),)) if button else ()
         return seq[index] if 0<=index<len(seq) else ()
@@ -108,6 +117,8 @@ class Coach:
     def _layout(self):
         if self._known():return self._known()[1:]
         return (None,None)
+    def _recovery_shortcut(self):
+        return self._layout()[1] in (S,"iPhone 7","Home")
     def reset(self):
         self.active=False; self.steps=[]; self.i=0; self.deadline=None; self.finished=False; self.transition_since=None;self.pending_visual=None;self.preparing=False;self.black_deadline=None;self.failure="";self.guide_mode="DFU"
     def observe(self,rows,product,seq,ts,error=None,version=None,continuity=None,identity_status=None):
@@ -127,7 +138,7 @@ class Coach:
                 self.reset()
             elif not rows:
                 if self.transition_since is None:self.transition_since=ts
-                if not self.preparing and self.i==0:
+                if self._recovery_shortcut() and not self.preparing and self.i==0:
                     self.i=1;self._enter(ts)
                 self.rows=[];self.confirmed=self.confirm.update([])
                 return
@@ -184,7 +195,7 @@ class Coach:
         else:
             duration=self.steps[self.i][1]
             self.deadline=now+duration if duration else None
-            if duration is None:self.black_deadline=now+((60 if self.i==1 else 30) if self.guide_mode=="Recovery" else 20)
+            if duration is None:self.black_deadline=now+((60 if self.i==len(self.steps)-1 else 30) if self.guide_mode=="Recovery" else 20)
     def next(self,now):
         # No manual skip; every step is advanced by timer or observation.
         return False
@@ -196,19 +207,23 @@ class Coach:
         elif self.active and self.deadline is not None and now>=self.deadline:
             if self.preparing:
                 self.preparing=False
-                if self.guide_mode=="Recovery" and not self.rows:self.i=1
+                if self.guide_mode=="Recovery" and not self.rows:
+                    if self._recovery_shortcut():self.i=1
+                    else:
+                        self.reset();self.failure="Reconnect USB before starting iPad Recovery."
+                        return
             else:self.i+=1
             self._enter(now)
     def view(self,now):
         self.tick(now)
         def v(phase,title,mode="",asset=None,family=None,active=False,confirmed=False,can_start=False,unknown=False,instruction="",step=0,total=0,remaining=None,progress=0,can_next=False,highlight=(),ios_version=None,version_source=""):
-            return View(phase,title,mode,asset,family,active,confirmed,can_start,unknown,instruction,step,total,remaining,progress,can_next,highlight,ios_version if ios_version is not None else (self.ios_version if phase in ("detected","coaching","waiting","verifying","confirmed") else None),version_source or (self.version_source if phase in ("detected","coaching","waiting","verifying","confirmed") else ""),goal=self.guide_mode,can_start_recovery=bool(can_start and mode=="Normal" and family in (S,"iPhone 7","Home")),recovery_confirmed=bool(mode=="Recovery" and self.recovery_confirmed))
+            return View(phase,title,mode,asset,family,active,confirmed,can_start,unknown,instruction,step,total,remaining,progress,can_next,highlight,ios_version if ios_version is not None else (self.ios_version if phase in ("detected","coaching","waiting","verifying","confirmed") else None),version_source or (self.version_source if phase in ("detected","coaching","waiting","verifying","confirmed") else ""),goal=self.guide_mode,can_start_recovery=bool(can_start and mode=="Normal" and family in (S,"iPhone 7","Home","iPad without Home","iPad with Home")),recovery_confirmed=bool(mode=="Recovery" and self.recovery_confirmed))
         if not self._fresh(now):
             return v("discovery","Looking for your device",instruction=self.error or "Waiting for a fresh USB observation...")
         if len(self.rows)==0 and (self.active or self.finished) and self.transition_since is not None:
             asset,family=self._layout()
             if self.guide_mode=="Recovery" and self.preparing:
-                return v("transition","USB disconnected",asset=asset,family=family,active=True,instruction="Get ready. USB disconnected. Power off your iPhone.",step=0,total=len(self.steps),remaining=max(0,self.deadline-now),progress=0)
+                return v("transition","USB disconnected",asset=asset,family=family,active=True,instruction=("Get ready. USB disconnected. Power off your iPhone." if self._recovery_shortcut() else "Reconnect USB and keep the iPad connected."),step=0,total=len(self.steps),remaining=max(0,self.deadline-now),progress=0)
             guide_index=min(self.i,len(self.steps)-1)
             txt,duration=self.steps[guide_index];left=max(0,self.deadline-now) if self.deadline is not None else None
             if self.finished:txt="Waiting for DFU confirmation. Keep the device connected."
@@ -222,7 +237,7 @@ class Coach:
         if self.confirmed:return v("confirmed",title,ep.mode,asset,family,confirmed=True,instruction="DFU confirmed by two fresh USB observations. You may release the buttons.",progress=100)
         if ep.mode=="DFU":return v("verifying",title,ep.mode,asset,family,instruction="DFU detected. Keep holding until confirmation." if self.pending_visual else "DFU detected. Checking again...",highlight=self.pending_visual[3] if self.pending_visual else ())
         if self.active and self.preparing:
-            return v("preparing",title,ep.mode,asset,family,True,instruction=("Get ready to unplug and power off. No restore is performed." if self.guide_mode=="Recovery" else "Get ready. Keep USB connected and position your fingers."),step=0,total=len(self.steps),remaining=max(0,self.deadline-now),progress=0)
+            return v("preparing",title,ep.mode,asset,family,True,instruction=(("Get ready to unplug and power off. No restore is performed." if self._recovery_shortcut() else "Get ready. Keep your iPad connected. No restore is performed.") if self.guide_mode=="Recovery" else "Get ready. Keep USB connected and position your fingers."),step=0,total=len(self.steps),remaining=max(0,self.deadline-now),progress=0)
         if self.active:
             txt,duration=self.steps[self.i]; left=max(0,self.deadline-now) if self.deadline is not None else None
             hi=step_buttons(family,self.product,self.i,self.guide_mode)

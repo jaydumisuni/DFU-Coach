@@ -175,6 +175,16 @@ def draw_finger(im,mx,my,angle,action,phase,remaining,length=76):
     # Clip the gesture to the device presentation area, not the title/controls.
     im.alpha_composite(layer.crop((2,75,280,405)),(2,75))
 
+# Coordinates measured on the three trimmed transparent tablet assets.
+# Mini volume controls are on the top edge; the other modern iPads shown here have side volumes.
+def tablet_button_geometry(asset,btn):
+    table={
+        "ipad-home.png":{"home":(.48,.84,-42,"HOME"),"power_top":(.82,.01,90,"TOP")},
+        "ipad-modern.png":{"up":(.98,.15,0,"NEAR VOL"),"down":(.98,.21,0,"FAR VOL"),"power_top":(.82,.01,90,"TOP")},
+        "ipad-mini-modern.png":{"up":(.23,.02,90,"NEAR VOL"),"down":(.14,.01,90,"FAR VOL"),"power_top":(.84,.06,90,"TOP")},
+    }
+    return table.get(asset,{}).get(btn)
+
 def prep_countdown(v):
     return min(5,max(1,math.ceil(v.remaining))) if (v.phase=="preparing" or (v.goal=="Recovery" and v.active and v.step==0)) and v.remaining is not None else None
 
@@ -212,7 +222,11 @@ def render(v,phase=0,hover=""):
     # Phone illustration (generic visual, never identifies a model by itself).
     ring(im,144,333,122,28,phase,animated=True)
     if v.asset:
-        a=pic(v.asset,280); x=145-a.width//2;y=103
+        is_tablet=v.asset.startswith("ipad-")
+        a=pic(v.asset,260 if is_tablet else 280)
+        if is_tablet:
+            a=a.resize((max(174,a.width),a.height),Image.Resampling.LANCZOS)
+        x=145-a.width//2;y=117 if is_tablet else 103
         im.alpha_composite(a,(x,y));d=ImageDraw.Draw(im)
         count=prep_countdown(v)
         if count is not None:
@@ -223,7 +237,13 @@ def render(v,phase=0,hover=""):
             # Anatomically recognizable fingertip overlay. Press/hold/lift is
             # shown by physical contact or separation, with minimal labels.
             for btn,action in v.highlight:
-                if btn in ("up","down"):
+                tablet=tablet_button_geometry(v.asset,btn)
+                if tablet:
+                    fx,fy,angle,name=tablet;mx=x+round(a.width*fx);my=y+round(a.height*fy)
+                    length=48 if angle==90 or angle==0 else 58
+                    label_x=mx-52 if angle==90 else mx-68 if angle==0 else mx+12
+                    label_y=my+22 if angle==90 else my-22
+                elif btn in ("up","down"):
                     my=y+(75 if btn=="up" else 101);mx=x+11;angle=180;length=68
                     label_x=8;label_y=my-24;name="VOL +" if btn=="up" else "VOL \u2212"
                 elif btn=="side":
@@ -274,7 +294,7 @@ def render(v,phase=0,hover=""):
         preparing=v.phase=="preparing" or (v.goal=="Recovery" and v.step==0)
         d.text((x,iy),("RECOVERY \xb7 GET READY" if preparing else "RECOVERY \xb7 STEP %d / %d"%(v.step,v.total)) if v.goal=="Recovery" else ("GET READY" if v.phase=="preparing" else "STEP %d / %d"%(v.step,v.total)),font=font(11,True),fill=CYAN)
         wrap(d,v.instruction,x,iy+17,267,14,WHITE,False,3)
-        clock=(("Waiting for USB disconnect" if v.step==1 else "Waiting for Recovery USB") if v.goal=="Recovery" else ("Waiting for DFU" if v.phase=="transition" else "Watching USB transition")) if v.remaining is None else "%0.1f sec remaining"%v.remaining
+        clock=(("Waiting for USB disconnect" if v.step==1 and not (v.family or "").startswith("iPad") else "Waiting for Recovery USB") if v.goal=="Recovery" else ("Waiting for DFU" if v.phase=="transition" else "Watching USB transition")) if v.remaining is None else "%0.1f sec remaining"%v.remaining
         if preparing:
             d.text((x,291),"Starting automatically",font=font(14,True),fill=CYAN)
         elif v.remaining is None:
@@ -543,6 +563,13 @@ def fixture_frames(out):
     for code,n in [("iPhone9,1","31-recovery-7"),("iPhone8,4","32-recovery-se"),("iPhone8,1","33-recovery-6s")]:
         s=Coach();s.observe([core.Endpoint("K","Normal","Apple")],code,1,1);s.start(1,"Recovery");s.view(6);s.observe([],None,2,7);save(n,s,7)
     s=Coach();s.observe([core.Endpoint("L","Normal","Apple")],"iPhone14,4",1,1);s.start(1,"Recovery");s.observe([],None,2,2);save("34-recovery-early-detach",s,2);s.observe([],None,3,6);save("35-recovery-ready-reconnect",s,6)
+    for product,stem in [("iPad12,1","36-ipad-home"),("iPad13,18","37-ipad-modern"),("iPad14,1","38-ipad-mini")]:
+        s=Coach();s.observe([core.Endpoint("tablet","Normal","Apple")],product,1,1);save(stem+"-detected",s,1)
+        s.start(1,"Recovery");save(stem+"-prepare",s,1);save(stem+"-recovery-step1",s,6)
+        if product!="iPad12,1":
+            save(stem+"-recovery-step2",s,7.5);save(stem+"-recovery-step3",s,9)
+        s=Coach();s.observe([core.Endpoint("tablet","Recovery","Apple")],product,1,1);s.start(1,"DFU");save(stem+"-dfu-step1",s,6)
+
 
 
 

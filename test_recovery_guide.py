@@ -88,5 +88,15 @@ class RecoveryGuideTests(unittest.TestCase):
    with self.subTest(product=product):
     s=self.coach(product);self.assertTrue(s.start(1,"Recovery"))
     v=self.scan(s,6);self.assertTrue(v.active);self.assertEqual(v.goal,"Recovery")
-    v=self.scan(s,7,mode=None);self.assertEqual(v.step,2);self.assertTrue(v.highlight)
+    if v.family=="iPad without Home":
+     self.assertEqual(v.highlight,(("up","tap"),))
+     self.assertEqual(self.scan(s,7.5).highlight,(("down","tap"),))
+     self.assertEqual(self.scan(s,9).highlight,(("power_top","hold"),))
+    elif v.family=="iPad with Home":
+     self.assertEqual(v.highlight,(("home","hold"),("power_top","hold")))
+    else:
+     v=self.scan(s,7,mode=None);self.assertEqual(v.step,2);self.assertTrue(v.highlight)
+    if product.startswith("iPad"):
+     self.assertFalse(self.scan(s,10,mode="Recovery",identity="B",product=product).recovery_confirmed)
+     self.assertTrue(self.scan(s,11,mode="Recovery",identity="B").recovery_confirmed)
 if __name__=="__main__":unittest.main()
