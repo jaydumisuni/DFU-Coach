@@ -53,3 +53,9 @@ Reconstruction fixture verification: 33 tests passed.
 Add semantic button actions and clarify release guidance.
 
 Reconstruction fixture verification: 37 tests passed.
+
+## V10: update the standalone app icon
+
+Introduce the revised app icon and preserve the coach layout.
+
+Reconstruction fixture verification: 37 tests passed.
