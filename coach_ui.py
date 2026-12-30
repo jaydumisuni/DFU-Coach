@@ -175,6 +175,9 @@ def draw_finger(im,mx,my,angle,action,phase,remaining,length=76):
     # Clip the gesture to the device presentation area, not the title/controls.
     im.alpha_composite(layer.crop((2,75,280,405)),(2,75))
 
+def prep_countdown(v):
+    return min(5,max(1,math.ceil(v.remaining))) if v.phase=="preparing" and v.remaining is not None else None
+
 def render(v,phase=0,hover=""):
     im=backdrop().copy(); d=ImageDraw.Draw(im); targets={}
     logo=pic("canonical-favicon.png",46)
@@ -211,6 +214,11 @@ def render(v,phase=0,hover=""):
     if v.asset:
         a=pic(v.asset,280); x=145-a.width//2;y=103
         im.alpha_composite(a,(x,y));d=ImageDraw.Draw(im)
+        count=prep_countdown(v)
+        if count is not None:
+            # Put the only numerical preparation countdown directly on the screen.
+            d.text((144,205),str(count),font=font(56,True),fill=(5,20,34),stroke_width=3,stroke_fill=(5,20,34),anchor="mm")
+            d.text((144,203),str(count),font=font(56,True),fill=WHITE,anchor="mm")
         if v.highlight:
             # Anatomically recognizable fingertip overlay. Press/hold/lift is
             # shown by physical contact or separation, with minimal labels.
@@ -266,11 +274,13 @@ def render(v,phase=0,hover=""):
         d.text((x,iy),"GET READY" if v.phase=="preparing" else "STEP %d / %d"%(v.step,v.total),font=font(11,True),fill=CYAN)
         wrap(d,v.instruction,x,iy+17,267,14,WHITE,False,3)
         clock=("Waiting for DFU" if v.phase=="transition" else "Watching USB transition") if v.remaining is None else "%0.1f sec remaining"%v.remaining
-        if v.remaining is None:
+        if v.phase=="preparing":
+            d.text((x,291),"Starting automatically",font=font(14,True),fill=CYAN)
+        elif v.remaining is None:
             d.text((x,291),clock,font=font(16,True),fill=CYAN)
         else:
             d.text((x,282),f"{v.remaining:04.1f}",font=font(29,True),fill=CYAN)
-            d.text((x+103,301),"SEC TO START" if v.phase=="preparing" else "SEC REMAINING",font=font(10,True),fill=MUTED)
+            d.text((x+103,301),"SEC REMAINING",font=font(10,True),fill=MUTED)
         d.rounded_rectangle((x,319,570,325),3,fill=(35,53,75))
         if v.progress:d.rounded_rectangle((x,319,x+max(6,270*v.progress/100),325),3,fill=CYAN)
         if v.can_next:button("next",(x,340,x+126,377),"Next  â€º")
@@ -303,6 +313,35 @@ def primary_workarea(root):
         if u.SystemParametersInfoW(0x0030,0,ctypes.byref(rect),0):
             return (rect.left,rect.top,rect.right,rect.bottom)
     return (0,0,root.winfo_screenwidth(),root.winfo_screenheight())
+
+def taskbar_exstyle(style):
+    return (style | 0x40000) & ~0x80  # WS_EX_APPWINDOW, not WS_EX_TOOLWINDOW
+
+def native_taskbar(root,refresh=True):
+    if os.name!="nt":return None
+    import ctypes as C
+    from ctypes import wintypes as W
+    u=C.WinDLL("user32",use_last_error=True)
+    u.GetAncestor.argtypes=[W.HWND,W.UINT];u.GetAncestor.restype=W.HWND
+    u.GetWindow.argtypes=[W.HWND,W.UINT];u.GetWindow.restype=W.HWND
+    u.GetWindowLongPtrW.argtypes=[W.HWND,C.c_int];u.GetWindowLongPtrW.restype=C.c_ssize_t
+    u.SetWindowLongPtrW.argtypes=[W.HWND,C.c_int,C.c_ssize_t];u.SetWindowLongPtrW.restype=C.c_ssize_t
+    u.IsWindowVisible.argtypes=[W.HWND];u.IsWindowVisible.restype=W.BOOL
+    u.ShowWindow.argtypes=[W.HWND,C.c_int];u.ShowWindow.restype=W.BOOL
+    u.SetWindowPos.argtypes=[W.HWND,W.HWND,C.c_int,C.c_int,C.c_int,C.c_int,W.UINT];u.SetWindowPos.restype=W.BOOL
+    root.update_idletasks();hwnd=u.GetAncestor(root.winfo_id(),2) or root.winfo_id()
+    before=u.GetWindowLongPtrW(hwnd,-20);wanted=taskbar_exstyle(before);was_visible=bool(u.IsWindowVisible(hwnd))
+    if before!=wanted:
+        if refresh and was_visible:u.ShowWindow(hwnd,0)
+        try:
+            C.set_last_error(0)
+            prior=u.SetWindowLongPtrW(hwnd,-20,wanted)
+            if not prior and C.get_last_error():raise C.WinError(C.get_last_error())
+            if not u.SetWindowPos(hwnd,None,0,0,0,0,0x37):raise C.WinError(C.get_last_error())
+        finally:
+            if refresh and was_visible:u.ShowWindow(hwnd,4)  # no activation
+    after=u.GetWindowLongPtrW(hwnd,-20)
+    return {"before":before,"after":after,"appwindow":bool(after&0x40000),"toolwindow":bool(after&0x80),"owned":bool(u.GetWindow(hwnd,4))}
 
 def trim_native_corners(root):
     if os.name!="nt":return False
@@ -359,7 +398,8 @@ def gui():
     except tk.TclError:pass
     try:root.iconphoto(True,ImageTk.PhotoImage(pic("dfu-icon.png",48)))
     except tk.TclError:pass
-    def trim_corners():trim_native_corners(root)
+    def trim_corners():
+        native_taskbar(root);trim_native_corners(root)
     canvas=tk.Canvas(root,width=W,height=H,highlightthickness=0,bd=0,bg="#0b1829")
     canvas.pack(fill="both",expand=True)
     image_id=canvas.create_image(0,0,anchor="nw")
@@ -488,6 +528,8 @@ def fixture_frames(out):
     s=Coach();s.observe([core.Endpoint("G","Recovery","Apple")],"iPhone8,4",1,1);v=s.view(1)
     render(v,0)[0].save(out/"20-ring-first.png");render(v,2)[0].save(out/"21-ring-next.png")
     modal,_=render_details(render(v,0)[0],v,s.product,{"Hardware / board":"n69ap","Build":"Not reported"});modal.save(out/"22-show-more.png")
+    s=Coach();s.observe([core.Endpoint("H","Recovery","Apple")],"iPhone14,4",1,1);s.start(1)
+    for i in range(5):save("23-phone-count-"+str(5-i),s,1+i)
 
 
 
@@ -499,6 +541,8 @@ def native_shape_proof(out):
     root=tk.Tk();root.withdraw();root.overrideredirect(True)
     area=primary_workarea(root);requested=centered_geometry(area);root.geometry(requested);root.update_idletasks()
     try:
+        bar=native_taskbar(root,refresh=False)
+        assert bar and bar["appwindow"] and not bar["toolwindow"],bar
         if not trim_native_corners(root):raise RuntimeError("Native window region unavailable")
         u=ctypes.WinDLL("user32",use_last_error=True);g=ctypes.WinDLL("gdi32",use_last_error=True)
         u.GetAncestor.argtypes=[wt.HWND,wt.UINT];u.GetAncestor.restype=wt.HWND
@@ -512,7 +556,7 @@ def native_shape_proof(out):
         try:
             kind=u.GetWindowRgn(hwnd,rgn);r=wt.RECT();g.GetRgnBox(rgn,ctypes.byref(r))
             wr=wt.RECT();u.GetWindowRect(hwnd,ctypes.byref(wr))
-            result={"workarea":area,"requested_geometry":requested,"window_rect":[wr.left,wr.top,wr.right,wr.bottom],"kind":kind,"bounds":[r.left,r.top,r.right,r.bottom],"center":bool(g.PtInRegion(rgn,(r.right-r.left)//2,(r.bottom-r.top)//2)),"corners":[bool(g.PtInRegion(rgn,x,y)) for x,y in [(0,0),(r.right-1,0),(0,r.bottom-1),(r.right-1,r.bottom-1)]]}
+            result={"taskbar":bar,"workarea":area,"requested_geometry":requested,"window_rect":[wr.left,wr.top,wr.right,wr.bottom],"kind":kind,"bounds":[r.left,r.top,r.right,r.bottom],"center":bool(g.PtInRegion(rgn,(r.right-r.left)//2,(r.bottom-r.top)//2)),"corners":[bool(g.PtInRegion(rgn,x,y)) for x,y in [(0,0),(r.right-1,0),(0,r.bottom-1),(r.right-1,r.bottom-1)]]}
             Path(out).open("x",encoding="utf-8").write(json.dumps(result))
         finally:g.DeleteObject(rgn)
     finally:root.destroy()

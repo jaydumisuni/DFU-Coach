@@ -95,3 +95,9 @@ Reconstruction fixture verification: 58 tests passed.
 Present USB device enumeration, separate metadata worker, stronger animated ring and direct in-window modal.
 
 Reconstruction fixture verification: 61 tests passed.
+
+## V17: on-phone countdown and taskbar entry
+
+Render the five preparation numbers on the phone screen and correct native taskbar eligibility while retaining clipped corners.
+
+Reconstruction fixture verification: 64 tests passed.
