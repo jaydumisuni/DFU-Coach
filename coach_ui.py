@@ -121,6 +121,46 @@ def wrap(d,text,x,y,width,size,fill=MUTED,bold=False,maxlines=4):
     if len(lines)>maxlines:lines=lines[:maxlines];lines[-1]=lines[-1].rstrip()+"â€¦"
     for i,line in enumerate(lines):d.text((x,y+i*(size+5)),line,font=f,fill=fill)
     return len(lines)*(size+5)
+def finger_pose(action,phase,remaining):
+    if action=="hold":return 0.
+    if action=="tap":return 14.*(.5+.5*math.cos(phase))
+    if action=="release":
+        # The released finger smoothly withdraws at the beginning of the
+        # release step, then remains visibly separated from the button.
+        elapsed=max(0,10-(remaining if remaining is not None else 0))
+        return 10.+12.*min(1.,elapsed/.65)
+    return 0.
+
+@lru_cache(maxsize=16)
+def fingertip_sprite(angle,length):
+    with Image.open(ASSETS/"finger-sprite.png") as image:
+        im=image.convert("RGBA")
+    im=im.resize((length,max(1,round(im.height*length/im.width))),Image.Resampling.LANCZOS)
+    # Asset is a left-facing index finger. Find its opaque left-most tip
+    # at the center of the contact cross section; soft shadows don't count.
+    alpha=im.getchannel("A");bbox=alpha.point(lambda a:255 if a>180 else 0).getbbox()
+    if bbox is None:raise ValueError("Finger sprite has no opaque contact area")
+    lx,ty,rx,by=bbox
+    yy=[y for y in range(ty,by) if max(alpha.getpixel((x,y)) for x in range(lx,min(rx,lx+4)))>180]
+    tip=(lx,min(yy)+(max(yy)-min(yy))/2) if yy else (lx,(ty+by)/2)
+    turned=im.rotate(angle,resample=Image.Resampling.BICUBIC,expand=True)
+    dx=tip[0]-im.width/2;dy=tip[1]-im.height/2;theta=math.radians(angle)
+    anchor=(turned.width/2+dx*math.cos(theta)+dy*math.sin(theta),turned.height/2-dx*math.sin(theta)+dy*math.cos(theta))
+    return turned,anchor
+
+def draw_finger(im,mx,my,angle,action,phase,remaining,length=76):
+    sprite,anchor=fingertip_sprite(angle,length)
+    gap=finger_pose(action,phase,remaining);theta=math.radians(angle)
+    tx=mx+gap*math.cos(theta);ty=my-gap*math.sin(theta)
+    layer=Image.new("RGBA",im.size);d=ImageDraw.Draw(layer)
+    col=CYAN if action=="hold" else (255,187,90) if action=="release" else (171,132,255)
+    # A small circular contact halo remains attached to the actual button.
+    d.ellipse((mx-9,my-9,mx+9,my+9),outline=(*col,230),width=2)
+    if gap>5:d.line((mx,my,tx,ty),fill=(*col,175),width=2)
+    layer.alpha_composite(sprite,(round(tx-anchor[0]),round(ty-anchor[1])))
+    # Clip the gesture to the device presentation area, not the title/controls.
+    im.alpha_composite(layer.crop((2,75,280,405)),(2,75))
+
 def render(v,phase=0,hover=""):
     im=backdrop().copy(); d=ImageDraw.Draw(im); targets={}
     logo=pic("canonical-favicon.png",46)
@@ -155,35 +195,34 @@ def render(v,phase=0,hover=""):
     # Phone illustration (generic visual, never identifies a model by itself).
     ring(im,144,333,122,28,.7,animated=False)
     if v.asset:
-        a=pic(v.asset,304); x=145-a.width//2;y=84
+        a=pic(v.asset,280); x=145-a.width//2;y=103
         im.alpha_composite(a,(x,y));d=ImageDraw.Draw(im)
         if v.highlight:
-            # The illustration is generic for the identified physical layout.
-            # Labels explicitly distinguish hold vs release; never use color alone.
+            # Anatomically recognizable fingertip overlay. Press/hold/lift is
+            # shown by physical contact or separation, with minimal labels.
             for btn,action in v.highlight:
-                col=CYAN if action=="hold" else (255,187,90) if action=="release" else (171,132,255)
                 if btn in ("up","down"):
-                    yy=y+(65 if btn=="up" else 91);mx=x+11;my=yy+10
-                    label_x, label_y=11, yy-4; box=(mx-5,my-11,mx+5,my+11)
-                    name="VOL +" if btn=="up" else "VOL âˆ’"
+                    my=y+(75 if btn=="up" else 101);mx=x+11;angle=180;length=68
+                    label_x=8;label_y=my-24;name="VOL +" if btn=="up" else "VOL âˆ’"
                 elif btn=="side":
-                    mx=x+round(a.width*.82);my=y+92
-                    label_x,label_y=208,my-14;box=(mx-5,my-16,mx+5,my+16);name="SIDE"
+                    mx=x+round(a.width*.82);my=y+92;angle=0;length=73
+                    label_x=208;label_y=my-23;name="SIDE"
                 elif btn=="home":
-                    mx=x+round(a.width*.64);my=y+round(a.height*.712)
-                    label_x,label_y=208,my-16;box=(mx-10,my-11,mx+10,my+11);name="HOME"
+                    mx=x+round(a.width*.64);my=y+round(a.height*.712);angle=-32;length=78
+                    label_x=205;label_y=my-19;name="HOME"
                 elif btn=="power_top":
-                    mx=x+round(a.width*.59);my=y+9
-                    label_x,label_y=208,my-3;box=(mx-12,my-4,mx+12,my+4);name="POWER"
+                    mx=x+round(a.width*.59);my=y+9;angle=22;length=75
+                    label_x=200;label_y=my+30;name="POWER"
                 else:continue
-                d.rounded_rectangle(box,4,outline=col,width=3)
-                text1=name; text2={"hold":"HOLD","release":"RELEASE","tap":"TAP"}[action]
-                bw=62;bh=35; label_x=min(211,max(6,label_x));label_y=max(78,min(357,label_y))
-                anchor_x=label_x+bw if label_x<mx else label_x
-                d.line((mx,my,anchor_x,label_y+17),fill=col,width=2)
-                d.rounded_rectangle((label_x,label_y,label_x+bw,label_y+bh),6,fill=(12,26,43),outline=col,width=1)
-                d.text((label_x+bw//2,label_y+5),text1,font=font(10,True),fill=WHITE,anchor="mt")
-                d.text((label_x+bw//2,label_y+18),text2,font=font(10,True),fill=col,anchor="mt")
+                draw_finger(im,mx,my,angle,action,phase,v.remaining,length)
+                d=ImageDraw.Draw(im)
+                col=CYAN if action=="hold" else (255,187,90) if action=="release" else (171,132,255)
+                text2={"hold":"HOLD","release":"LIFT","tap":"TAP"}[action]
+                label_x=max(7,min(205,label_x));label_y=max(77,min(370,label_y))
+                label=f"{name} Â· {text2}"
+                # Small text over the dark glass, no floating diagram boxes.
+                d.text((label_x+1,label_y+1),label,font=font(9,True),fill=(5,13,25))
+                d.text((label_x,label_y),label,font=font(9,True),fill=col)
 
     else:
         d=ImageDraw.Draw(im);centered(d,"USB",186,24,True,x=144,fill=CYAN)
@@ -198,17 +237,26 @@ def render(v,phase=0,hover=""):
     d.ellipse((x+12,y+11,x+22,y+21),fill=col)
     status="USB transitioning" if v.phase=="transition" else "DFU confirmed" if v.confirmed else "DFU detected" if v.mode=="DFU" else "USB detected Â· "+v.mode
     d.text((x+31,y+16),status,font=font(13,True),fill=WHITE,anchor="lm")
-    version_text=("iOS "+v.ios_version+(" Â· last verified" if v.version_source=="last verified" else "")) if v.ios_version else ("USB transition Â· guide retained" if v.phase=="transition" else "iOS version unavailable in "+(v.mode or "this mode"))
+    version_text=("iOS "+v.ios_version+(" Â· last seen" if v.version_source=="last verified" else "")) if v.ios_version else ("USB transition Â· guide retained" if v.phase=="transition" else "iOS: not reported")
     d.text((x,y+38),version_text,font=font(11),fill=(162,186,215))
+    if v.phase in ("detected","verifying","confirmed","waiting"):
+        d.text((570,y+44),"Show more  â€º",font=font(11,True),fill=CYAN,anchor="rm")
+        targets["more"]=(478,y+34,572,y+59)
     iy=y+55
     if v.active:
         d.text((x,iy),"STEP %d / %d"%(v.step,v.total),font=font(11,True),fill=CYAN)
         wrap(d,v.instruction,x,iy+17,267,14,WHITE,False,3)
         clock=("Waiting for DFU" if v.phase=="transition" else "Next when ready") if v.remaining is None else "%0.1f sec remaining"%v.remaining
-        d.text((x,291),clock,font=font(16 if v.remaining is None else 20,True),fill=CYAN)
+        if v.remaining is None:
+            d.text((x,291),clock,font=font(16,True),fill=CYAN)
+        else:
+            d.text((x,282),f"{v.remaining:04.1f}",font=font(29,True),fill=CYAN)
+            d.text((x+103,301),"SEC REMAINING",font=font(10,True),fill=MUTED)
         d.rounded_rectangle((x,319,570,325),3,fill=(35,53,75))
         if v.progress:d.rounded_rectangle((x,319,x+max(6,270*v.progress/100),325),3,fill=CYAN)
-        button("next",(x,340,x+126,377),"Next",v.can_next)
+        if v.can_next:button("next",(x,340,x+126,377),"Next  â€º")
+        else:
+            d.text((x,357),"Follow the gesture",font=font(12),fill=MUTED,anchor="lm")
         button("reset",(438,340,570,377),"Restart")
     elif v.confirmed:
         wrap(d,v.instruction,x,iy,260,16,MINT,False,5)
@@ -255,6 +303,38 @@ def trim_native_corners(root):
     if not u.SetWindowRgn(hwnd,region,True):g.DeleteObject(region);return False
     return True
 
+def build_details_popup(root,v,product,on_close=lambda:None,hidden=False):
+    import tkinter as tk
+    pop=tk.Toplevel(root)
+    if hidden:pop.withdraw()
+    pop.title("Device information");pop.transient(root);pop.resizable(False,False);pop.overrideredirect(True)
+    try:pop.attributes("-alpha",.98)
+    except tk.TclError:pass
+    pop.configure(bg="#101d31")
+    xx=root.winfo_x()+(W-380)//2;yy=root.winfo_y()+(H-288)//2
+    pop.geometry(f"380x288{xx:+d}{yy:+d}")
+    # Native popup centers over the coach. Existing data is shown immediately.
+    def close_details():
+        on_close();pop.destroy()
+    pop.protocol("WM_DELETE_WINDOW",close_details);pop.bind("<Escape>",lambda e:close_details())
+    header=tk.Frame(pop,bg="#101d31");header.pack(fill="x",padx=18,pady=(13,8))
+    head=tk.Label(header,text="Device information",bg="#101d31",fg="#f7faff",font=("Segoe UI",16,"bold"));head.pack(side="left")
+    xbtn=tk.Button(header,text="Ã—",command=close_details,bg="#203953",fg="#f1f7ff",activebackground="#35536f",activeforeground="#ffffff",relief="flat",font=("Segoe UI",11,"bold"),padx=8);xbtn.pack(side="right")
+    tk.Frame(pop,height=1,bg="#34516b").pack(fill="x",padx=18)
+    if not hidden:pop.after(100,lambda:trim_native_corners(pop))
+    body=tk.Frame(pop,bg="#101d31");body.pack(fill="both",expand=True,padx=18,pady=(6,0))
+    fields=[("Device",v.title),("Mode",v.mode),("Product",product or "Not reported"),
+            ("iOS version",v.ios_version or "Not reported in "+v.mode),
+            ("Version source",v.version_source or "Unavailable"),("Hardware / board","Readingâ€¦"),("Build","Readingâ€¦")]
+    vv={}
+    for i,(name,value) in enumerate(fields):
+        tk.Label(body,text=name,bg="#101d31",fg="#99afc7",font=("Segoe UI",10),anchor="w").grid(row=i,column=0,sticky="w",pady=2)
+        var=tk.StringVar(value=value);vv[name]=var
+        tk.Label(body,textvariable=var,bg="#101d31",fg="#edf7ff",font=("Segoe UI",10),anchor="w",wraplength=210).grid(row=i,column=1,sticky="w",padx=(12,0),pady=2)
+    closebtn=tk.Button(pop,text="Done",command=close_details,bg="#203953",fg="#f1f7ff",activebackground="#35536f",activeforeground="#ffffff",relief="flat",font=("Segoe UI",10,"bold"),padx=20,pady=4)
+    closebtn.pack(anchor="e",padx=18,pady=(5,10))
+    return pop,vv
+
 def gui():
     import tkinter as tk
     from PIL import ImageTk
@@ -270,7 +350,7 @@ def gui():
     canvas=tk.Canvas(root,width=W,height=H,highlightthickness=0,bd=0,bg="#0b1829")
     canvas.pack(fill="both",expand=True)
     image_id=canvas.create_image(0,0,anchor="nw")
-    q=Queue(maxsize=1);stop=threading.Event();s=Coach();ui={"targets":{},"hover":"","drag":None,"photo":None,"min":False}
+    q=Queue(maxsize=1);stop=threading.Event();more_event=threading.Event();details_queue=Queue();s=Coach();ui={"targets":{},"hover":"","drag":None,"photo":None,"min":False}
     def worker():
         key=None;product=None;seq=0;last_try=0.;version=None;continuity=None
         while not stop.is_set():
@@ -283,6 +363,16 @@ def gui():
                         check=core.scan_windows();ts=time.monotonic()
                         if len(check)!=1 or (check[0].identity,check[0].mode)!=key:rows=check;product=None;key=None;version=None;continuity=None
                         else:rows=check
+                if more_event.is_set():
+                    more_event.clear()
+                    if len(rows)==1:
+                        target=rows[0].identity
+                        evidence=core.model_details_for(rows[0],more=True)
+                        check=core.scan_windows()
+                        if len(check)==1 and check[0].identity==target and check[0].mode==rows[0].mode:
+                            details_queue.put((target,evidence.product,evidence.version,evidence.hardware,evidence.build))
+                        else:details_queue.put((None,None,None,None,None))
+                    else:details_queue.put((None,None,None,None,None))
                 err=None
             except Exception:
                 key=None;product=None;version=None;continuity=None;rows=[];ts=time.monotonic();err="USB detection unavailable; retrying"
@@ -302,6 +392,15 @@ def gui():
     def restore(event):
         if ui["min"] and root.state()=="normal":
             ui["min"]=False;root.after_idle(lambda:(root.overrideredirect(True),root.after(100,trim_corners)))
+    def show_more():
+        v=s.view(time.monotonic())
+        if v.active or len(s.rows)!=1:return
+        if ui.get("popup") is not None:
+            try:ui["popup"].destroy()
+            except tk.TclError:pass
+        def on_close():ui["popup"]=None;ui["detail_vars"]=None
+        pop,vv=build_details_popup(root,v,s.product,on_close)
+        ui["popup"]=pop;ui["detail_vars"]=vv;ui["detail_identity"]=s.rows[0].identity;more_event.set()
     def hit(e):
         return next((k for k,(x,y,X,Y) in ui["targets"].items() if x<=e.x<=X and y<=e.y<=Y),"")
     def click(e):
@@ -310,6 +409,7 @@ def gui():
         elif k=="min":minimize()
         elif k=="start":s.start(now)
         elif k=="next":s.next(now)
+        elif k=="more":show_more()
         elif k=="reset":
             if s.view(now).confirmed:close()
             else:s.reset()
@@ -323,6 +423,20 @@ def gui():
         try:
             while True:s.observe(*q.get_nowait())
         except Empty:pass
+        try:
+            while True:
+                identity,product,version,hardware,build=details_queue.get_nowait()
+                vv=ui.get("detail_vars")
+                if vv is not None and identity==ui.get("detail_identity") and len(s.rows)==1 and s.rows[0].identity==identity:
+                    vv["Hardware / board"].set(hardware or "Not reported")
+                    vv["Build"].set(build or "Not reported")
+                    if version:vv["iOS version"].set(version);vv["Version source"].set("Device reported")
+                elif vv is not None:
+                    vv["Hardware / board"].set("Device changed");vv["Build"].set("Not reported")
+        except Empty:pass
+        vv=ui.get("detail_vars")
+        if vv is not None and (len(s.rows)!=1 or s.rows[0].identity!=ui.get("detail_identity")):
+            vv["Mode"].set("Disconnected / changed");vv["Version source"].set("Last observation only")
         now=time.monotonic();v=s.view(now);img,targets=render(v,(now*1.7)%(math.tau),ui["hover"])
         ui["targets"]=targets;ui["photo"]=ImageTk.PhotoImage(img);canvas.itemconfigure(image_id,image=ui["photo"])
         root.after(100,tick)
@@ -365,4 +479,19 @@ def native_shape_proof(out):
             result={"workarea":area,"requested_geometry":requested,"window_rect":[wr.left,wr.top,wr.right,wr.bottom],"kind":kind,"bounds":[r.left,r.top,r.right,r.bottom],"center":bool(g.PtInRegion(rgn,(r.right-r.left)//2,(r.bottom-r.top)//2)),"corners":[bool(g.PtInRegion(rgn,x,y)) for x,y in [(0,0),(r.right-1,0),(0,r.bottom-1),(r.right-1,r.bottom-1)]]}
             Path(out).open("x",encoding="utf-8").write(json.dumps(result))
         finally:g.DeleteObject(rgn)
+    finally:root.destroy()
+
+
+def native_details_proof(out):
+    import tkinter as tk,json
+    root=tk.Tk();root.withdraw();root.geometry(centered_geometry(primary_workarea(root)));root.update_idletasks()
+    try:
+        s=Coach();s.observe([core.Endpoint("fixture","Recovery","Apple")],"iPhone8,4",1,1)
+        pop,vars_=build_details_popup(root,s.view(1),s.product,hidden=True);pop.update_idletasks()
+        info={k:v.get() for k,v in vars_.items()}
+        assert info["Product"]=="iPhone8,4" and info["Mode"]=="Recovery"
+        assert "Not reported" in info["iOS version"]
+        assert len(info)==7
+        Path(out).open("x",encoding="utf-8").write(json.dumps(info))
+        pop.destroy()
     finally:root.destroy()

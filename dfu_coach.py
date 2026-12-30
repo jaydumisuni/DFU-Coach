@@ -87,7 +87,7 @@ def scan_windows():
     if os.name!="nt": raise RuntimeError("Windows USB detector required")
     exe=Path(os.environ.get("SystemRoot",r"C:\Windows"))/"System32"/"WindowsPowerShell"/"v1.0"/"powershell.exe"
     return parse_usb(json.loads(_run([str(exe),"-NoProfile","-NonInteractive","-Command",_PS])))
-def model_details_for(ep):
+def model_details_for(ep,more=False):
     from xray_apple_identity import query_product_details, ProductEvidence
     local=Path(sys.executable).parent if getattr(sys,"frozen",False) else Path(__file__).resolve().parent
     roots=[local/"apple"]
@@ -95,7 +95,7 @@ def model_details_for(ep):
     if configured:roots.append(Path(configured))
     for root in roots:
         try:
-            evidence=query_product_details(ep.mode,root,_run)
+            evidence=query_product_details(ep.mode,root,_run,more=more)
             if evidence.product:return evidence
         except (OSError,subprocess.SubprocessError,RuntimeError):continue
     return ProductEvidence(None)
@@ -109,7 +109,10 @@ def gui():
     show_v5()
 
 if __name__=="__main__":
-    if "--native-shape-proof" in sys.argv:
+    if "--native-details-proof" in sys.argv:
+        from coach_ui import native_details_proof
+        native_details_proof(sys.argv[sys.argv.index("--native-details-proof")+1])
+    elif "--native-shape-proof" in sys.argv:
         from coach_ui import native_shape_proof
         native_shape_proof(sys.argv[sys.argv.index("--native-shape-proof")+1])
     elif "--render-fixtures" in sys.argv:
@@ -120,8 +123,8 @@ if __name__=="__main__":
             rows=scan_windows()
             result_data=[]
             for x in rows:
-                ev=model_details_for(x) if len(rows)==1 else None
-                result_data.append({"mode":x.mode,"product":ev.product if ev else None,"ios_version":ev.version if ev else None})
+                ev=model_details_for(x,more="--more" in sys.argv) if len(rows)==1 else None
+                result_data.append({"mode":x.mode,"product":ev.product if ev else None,"ios_version":ev.version if ev else None,"hardware":ev.hardware if ev else None,"build":ev.build if ev else None})
             result=json.dumps(result_data)
             if sys.stdout is not None: print(result)
             elif getattr(sys,"frozen",False):

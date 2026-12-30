@@ -35,6 +35,8 @@ class ProductEvidence:
     product:str|None
     version:str|None=None
     continuity:int|None=None
+    hardware:str|None=None
+    build:str|None=None
 
 def _version(v):
     v=v.strip()
@@ -48,7 +50,7 @@ def _chip(v):
         return n if 0<n<2**64 else None
     except ValueError:return None
 
-def query_product_details(mode,root,run,exists=lambda p:p.is_file()):
+def query_product_details(mode,root,run,exists=lambda p:p.is_file(),more=False):
     root=Path(root)
     def safe(args,timeout):
         try:return run(args,timeout).strip()
@@ -65,17 +67,20 @@ def query_product_details(mode,root,run,exists=lambda p:p.is_file()):
         # This optional non-pairing read enables in-memory correlation after
         # mode changes; no identifier leaves the session through UI/log/JSON.
         continuity=_chip(key("UniqueChipID")) if version else None
-        return ProductEvidence(product,version,continuity)
+        hardware=key("HardwareModel") if more else ""
+        build=key("BuildVersion") if more else ""
+        return ProductEvidence(product,version,continuity,hardware if re.fullmatch(r"[A-Za-z0-9]{2,20}",hardware) else None,build if re.fullmatch(r"[0-9]{2}[A-Z][0-9A-Za-z]{1,8}",build) else None)
     if mode not in ("Recovery","DFU"):return ProductEvidence(None)
     recovery=root/"irecovery.exe"
     if not exists(recovery):return ProductEvidence(None)
     data={}
     for line in safe([str(recovery),"-q"],6).splitlines():
         k,sep,v=line.partition(":");k=k.strip().upper()
-        if sep and k in ("MODE","PRODUCT","PRODUCTTYPE","PRODUCTVERSION","ECID"):
+        if sep and k in ("MODE","PRODUCT","PRODUCTTYPE","PRODUCTVERSION","ECID","MODEL","BUILDVERSION"):
             if k in data:return ProductEvidence(None)
             data[k]=v.strip()
     if data.get("MODE","").lower()!=mode.lower():return ProductEvidence(None)
     product=data.get("PRODUCT") or data.get("PRODUCTTYPE") or ""
     if not PRODUCT.fullmatch(product):return ProductEvidence(None)
-    return ProductEvidence(product,_version(data.get("PRODUCTVERSION","")),_chip(data.get("ECID","")))
+    hardware=data.get("MODEL","");build=data.get("BUILDVERSION","")
+    return ProductEvidence(product,_version(data.get("PRODUCTVERSION","")),_chip(data.get("ECID","")),hardware if re.fullmatch(r"[A-Za-z0-9]{2,20}",hardware) else None,build if re.fullmatch(r"[0-9]{2}[A-Z][0-9A-Za-z]{1,8}",build) else None)

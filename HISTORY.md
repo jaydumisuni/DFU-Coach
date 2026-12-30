@@ -71,3 +71,9 @@ Reconstruction fixture verification: 44 tests passed.
 Transparent icon and continuous phone illustration during expected device re-enumeration.
 
 Reconstruction fixture verification: 47 tests passed.
+
+## V13: device information panel and gesture assets
+
+Add a details panel and device-reported board/build fields alongside visual finger guidance.
+
+Reconstruction fixture verification: 52 tests passed.
