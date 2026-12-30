@@ -1,3 +1,49 @@
 # DFU Coach
 
-A standalone Windows utility by THE TECH GUY DS for non-destructive Apple USB detection and physical DFU button guidance. This repository reconstructs the actual development snapshots; commit dates reflect reconstruction, not historical commit dates.
+**THE TECH GUY DS** · Standalone Windows guide for entering Apple device DFU mode using the device's physical buttons.
+
+![DFU Coach preview](docs/current-preview.png)
+
+## What it does
+
+- Identifies supported connected iPhones and their USB mode.
+- Provides a five-second preparation countdown directly on the phone illustration, then automatically guides timed button actions.
+- Retains instructions through expected USB transitions and confirms DFU only after fresh matching USB observations.
+- Provides an animated ring, press/hold/release cues and an in-window device information panel.
+- Reads available model, mode, board, build and iOS version through local, read-only interfaces. Unknown values remain explicitly unavailable.
+
+DFU Coach does not jailbreak, unlock, flash, restore or erase devices. It does not bypass access controls. Physical button operations are performed by the user.
+
+## Run from source (Windows)
+
+Python 3.10+ with Tkinter and Pillow is required. From the repository directory:
+
+```powershell
+python -m pip install -r requirements.txt
+python dfu_coach.py
+```
+
+For model identification, obtain legitimate compatible Windows builds of the [libimobiledevice](https://github.com/libimobiledevice/libimobiledevice) and [libirecovery](https://github.com/libimobiledevice/libirecovery) utilities from their respective maintainers. Put the required executables and their matching dependencies in an `apple` directory beside the app, or set `DFU_COACH_APPLE_TOOLS` to their installed directory. These third-party binaries are intentionally not distributed here. Apple's normal Windows device-driver support may be required. Unknown or ambiguously connected devices do not get an unverified button sequence.
+
+## Tests
+
+```powershell
+python -m unittest discover -v
+```
+
+To build a local Windows executable, install PyInstaller and run:
+
+```powershell
+python -m pip install PyInstaller
+python -m PyInstaller --onefile --windowed --name "DFU Coach" --add-data "assets;assets" --icon "assets/dfu-icon.ico" dfu_coach.py
+```
+
+## Current state
+
+V17 is the current development snapshot. The local qualification passed 64 fixture tests on Linux and Windows and 27 native-rendered screens, including taskbar style verification. The older iPhone SE was physically observed entering DFU; modern iPhone physical entry still needs qualification. Exact installed iOS version in Recovery and DFU is not yet independently established where the documented read-only interface does not provide it. A version last verified in normal mode may be shown with its source when device continuity is established.
+
+## History
+
+See [HISTORY.md](HISTORY.md) for the actual preserved source snapshots and design evolution. Git history was reconstructed from stored development artifacts on 2026-12-30; the commit timestamps are reconstruction timestamps. Historical snapshots are not the supported current version. The published source replaces private workstation-specific tool locations with a portable configuration and normalizes early identity queries to non-pairing mode.
+
+Third-party dependencies retain their own licenses. No license grant for the project's source or branding is implied merely by public repository access.

@@ -1,0 +1,27 @@
+{
+  "glass-first.jpg": {
+    "source_sha256": "bc84b76bb85043cc962cdd74faacf4949ca0701ed573d2b7332b32e3360a17c8",
+    "preview_sha256": "19377095c964a8177e6667ff162d2576cb2118b682e3bbcefdc130470f16b18c",
+    "size": 27860
+  },
+  "v2-phone-first.jpg": {
+    "source_sha256": "ed64488814c804ed3359e66a946274a77d8c073facd9fd54c984dd1ec96144a8",
+    "preview_sha256": "8f97537e7c1274b154df12edc7a560d0cd4f872a0a401e96b8cdebb06fd4310d",
+    "size": 25354
+  },
+  "v2-loading.jpg": {
+    "source_sha256": "00fb0cfd44e9b01254e0f70db2d073acd01e5eabe97dbc547a7e824b63a41866",
+    "preview_sha256": "8a84690f696f9da77aca69da41c7b9db1b13df226ad378f1524e9bd6959b2bc0",
+    "size": 18934
+  },
+  "v3-depth.jpg": {
+    "source_sha256": "e28eb17ca077da7e92f67564afd31f756b1f740b7c68627bed9329137b8f81d8",
+    "preview_sha256": "c079380f25ebf3a4d1db738d5f9ae46d82139ea2c792f55c7a3ed1c9ec2fa2a0",
+    "size": 26930
+  },
+  "v4-crystal.jpg": {
+    "source_sha256": "815587f5da600cac9d1c05827362527a1eae3f1e4d7e493fdbff2cb2b2afae35",
+    "preview_sha256": "791cc451719f422f6769d3dbd19a90e670b1189bf1bbceff8b1de28e2e6ac124",
+    "size": 26534
+  }
+}

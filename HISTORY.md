@@ -101,3 +101,7 @@ Reconstruction fixture verification: 61 tests passed.
 Render the five preparation numbers on the phone screen and correct native taskbar eligibility while retaining clipped corners.
 
 Reconstruction fixture verification: 64 tests passed.
+
+## Document public setup, verification limits and development provenance
+
+Add portable setup/build guidance, current preview and provenance for historical design renders.
