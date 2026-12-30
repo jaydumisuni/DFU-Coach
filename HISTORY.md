@@ -19,3 +19,7 @@ Phone illustration, connection/discovery concept and animated-loading exploratio
 ## V3: depth and button visualization
 
 Perspective phone rendering and more visible press/hold guidance. Preview(s): [v3-depth.jpg](docs/design/v3-depth.jpg). These are resized copies of the original design renders, not live hardware screenshots.
+
+## V4: crystal phone design
+
+Refined device illustration and polished lighting direction. Preview(s): [v4-crystal.jpg](docs/design/v4-crystal.jpg). These are resized copies of the original design renders, not live hardware screenshots.
