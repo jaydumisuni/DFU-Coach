@@ -37,6 +37,7 @@ class ProductEvidence:
     continuity:int|None=None
     hardware:str|None=None
     build:str|None=None
+    status:str|None=None
 
 def _version(v):
     v=v.strip()

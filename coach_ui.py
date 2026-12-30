@@ -428,7 +428,7 @@ def gui():
             except Exception:pass
             results.put((generation,key,more,evidence))
     def worker():
-        key=None;generation=0;product=None;seq=0;version=None;continuity=None;last_try=0.
+        key=None;generation=0;product=None;seq=0;version=None;continuity=None;last_try=0.;identity_status=None
         while not stop.is_set():
             ts=time.monotonic()
             try:rows=core.scan_windows();ts=time.monotonic();err=None
@@ -436,17 +436,20 @@ def gui():
             new=(rows[0].identity,rows[0].mode) if len(rows)==1 else None
             changed=new!=key
             if changed:
-                key=new;generation+=1;product=None;version=None;continuity=None;last_try=0.
+                key=new;generation+=1;product=None;version=None;continuity=None;last_try=0.;identity_status=None
             try:
                 while True:
                     g,k,more,evidence=results.get_nowait()
                     if g!=generation or k!=key:continue
                     if evidence and evidence.product:
                         product=evidence.product;version=evidence.version;continuity=evidence.continuity
+                        identity_status=None
+                    elif product is None:
+                        identity_status=evidence.status if evidence else "identity_unavailable"
                     if more:
                         details_queue.put((key,product,version,evidence.hardware if evidence else None,evidence.build if evidence else None))
             except Empty:pass
-            seq+=1;offer_latest(q,(rows,product,seq,ts,err,version,continuity))
+            seq+=1;offer_latest(q,(rows,product,seq,ts,err,version,continuity,identity_status))
             want_more=more_event.is_set()
             if want_more:more_event.clear()
             if key and (changed or want_more or (product is None and ts-last_try>=3)):

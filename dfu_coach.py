@@ -122,26 +122,43 @@ def scan_windows():
 def model_details_for(ep,more=False):
     from xray_apple_identity import query_product_details, ProductEvidence
     local=Path(sys.executable).parent if getattr(sys,"frozen",False) else Path(__file__).resolve().parent
-    roots=[local/"apple"]
+    roots=[]
     configured=os.environ.get("DFU_COACH_APPLE_TOOLS")
     if configured:roots.append(Path(configured))
-    for root in roots:
+    bundle=getattr(sys,"_MEIPASS",None) if getattr(sys,"frozen",False) else None
+    if bundle:roots.append(Path(bundle)/"apple")
+    roots.append(local/"apple")
+    required={"Normal":("idevice_id.exe","ideviceinfo.exe"),
+              "Recovery":("irecovery.exe",),"DFU":("irecovery.exe",)}.get(ep.mode,())
+    available=False
+    for root in dict.fromkeys(roots):
+        if not required or not all((root/name).is_file() for name in required):continue
+        available=True
         try:
             evidence=query_product_details(ep.mode,root,_run,more=more)
             if evidence.product:return evidence
         except (OSError,subprocess.SubprocessError,RuntimeError):continue
-    return ProductEvidence(None)
+    return ProductEvidence(None,status="identity_unavailable" if available else "helpers_missing")
 
 def model_for(ep):
     return model_details_for(ep).product
 
+
+def bundled_provider_inventory():
+    import hashlib
+    root=Path(getattr(sys,"_MEIPASS",Path(__file__).resolve().parent))/"apple"
+    return {name:hashlib.sha256((root/name).read_bytes()).hexdigest()
+            for name in ("idevice_id.exe","ideviceinfo.exe","irecovery.exe")}
 
 def gui():
     from coach_ui import gui as show_v5
     show_v5()
 
 if __name__=="__main__":
-    if "--native-details-proof" in sys.argv:
+    if "--provider-proof" in sys.argv:
+        out=Path(sys.argv[sys.argv.index("--provider-proof")+1])
+        with out.open("x",encoding="utf-8") as stream:json.dump(bundled_provider_inventory(),stream)
+    elif "--native-details-proof" in sys.argv:
         from coach_ui import native_details_proof
         native_details_proof(sys.argv[sys.argv.index("--native-details-proof")+1])
     elif "--native-shape-proof" in sys.argv:

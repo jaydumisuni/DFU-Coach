@@ -96,7 +96,7 @@ class View:
 
 class Coach:
     def __init__(self):
-        self.rows=[]; self.error=None; self.seq=-1; self.ts=-1.; self.product=None
+        self.rows=[]; self.error=None; self.seq=-1; self.ts=-1.; self.product=None; self.identity_status=None
         self.identity=None; self.selected=None; self.confirm=core.Confirmation();self.confirm_recovery=core.Confirmation("Recovery");self.recovery_confirmed=False;self.guide_mode="DFU"
         self.ios_version=None;self.version_source="";self.last_version=None
         self.confirmed=False; self.active=False; self.steps=[]; self.i=0
@@ -110,7 +110,7 @@ class Coach:
         return (None,None)
     def reset(self):
         self.active=False; self.steps=[]; self.i=0; self.deadline=None; self.finished=False; self.transition_since=None;self.pending_visual=None;self.preparing=False;self.black_deadline=None;self.failure="";self.guide_mode="DFU"
-    def observe(self,rows,product,seq,ts,error=None,version=None,continuity=None):
+    def observe(self,rows,product,seq,ts,error=None,version=None,continuity=None,identity_status=None):
         if seq<=self.seq or not math.isfinite(ts) or ts<=self.ts:return
         self.seq=seq; self.ts=ts; self.error=error
         rows=list(rows) if not error else []
@@ -151,6 +151,7 @@ class Coach:
             self.reset(); self.pending_visual=visual;self.selected=None; self.product=None;self.ios_version=None;self.version_source=""
         self.transition_since=None
         self.identity=identity; self.rows=rows
+        self.identity_status=identity_status if identity is not None and product is None else None
         if identity is not None and product is not None:
             self.product=product
             from xray_apple_identity import VERSION
@@ -228,4 +229,12 @@ class Coach:
             progress=min(99,int(100*(self.i+(1-left/duration if duration and left is not None else 0))/len(self.steps)))
             return v("coaching",title,ep.mode,asset,family,True,instruction=txt,step=self.i+1,total=len(self.steps),remaining=left,progress=progress,can_next=False,highlight=hi)
         if self.finished:return v("waiting",title,ep.mode,asset,family,can_start=True,instruction="Guide finished. Waiting for USB DFU detection. If not detected, restart.",progress=99)
-        return v("detected",title,ep.mode,asset,family,can_start=bool(family),unknown=not bool(known),instruction=(self.failure or (("Recovery confirmed. Release buttons; choose DFU if needed." if self.recovery_confirmed else "Recovery detected. Checking USB again\u2026") if ep.mode=="Recovery" else ("Choose DFU or Recovery." if family else "Identifying device automatically\u2026 Reconnect if identification does not complete."))))
+        if not family and self.product:
+            instruction="Device identified, but this model is not supported for guided entry."
+        elif not family and self.identity_status=="helpers_missing":
+            instruction="USB detected. Device identity helper missing from the package."
+        elif not family and self.identity_status=="identity_unavailable":
+            instruction="USB detected. Identity unavailable. Check Apple drivers and reconnect."
+        else:
+            return v("detected",title,ep.mode,asset,family,can_start=bool(family),unknown=not bool(known),instruction=(self.failure or (("Recovery confirmed. Release buttons; choose DFU if needed." if self.recovery_confirmed else "Recovery detected. Checking USB again\u2026") if ep.mode=="Recovery" else ("Choose DFU or Recovery." if family else "Identifying device automatically\u2026 Reconnect if identification does not complete."))))
+        return v("detected",title,ep.mode,asset,family,unknown=True,instruction=self.failure or instruction)
