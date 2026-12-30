@@ -30,11 +30,11 @@ class VersionTests(unittest.TestCase):
   s.observe([c.Endpoint("b","DFU","Apple")],"iPhone8,4",2,3,None,None,None)
   self.assertIsNone(s.view(3).ios_version)
 class VisualPolishTests(unittest.TestCase):
- def test_connected_state_is_stationary(self):
+ def test_phone_is_stationary_ring_animated(self):
   from coach_ui import render
   s=Coach();s.observe([c.Endpoint("a","Normal","Apple")],"iPhone8,4",1,1,None,"15.8.8",12345)
   a,_=render(s.view(1),0);b,_=render(s.view(1),2.5)
-  self.assertEqual(a.crop((0,75,280,405)).tobytes(),b.crop((0,75,280,405)).tobytes())
+  self.assertEqual(a.crop((0,75,280,290)).tobytes(),b.crop((0,75,280,290)).tobytes())
   self.assertNotEqual(a.tobytes(),b.tobytes())
  def test_discovery_still_animated(self):
   from coach_ui import render

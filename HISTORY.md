@@ -83,3 +83,9 @@ Reconstruction fixture verification: 52 tests passed.
 Replace the gesture asset and animate contact, lift and held-button indication.
 
 Reconstruction fixture verification: 52 tests passed.
+
+## V15: automatic timing for all supported iPhone families
+
+Five-second preparation, automatic steps, bounded USB transition observation and moving ring.
+
+Reconstruction fixture verification: 58 tests passed.

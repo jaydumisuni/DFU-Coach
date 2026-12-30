@@ -196,7 +196,7 @@ def render(v,phase=0,hover=""):
             centered(d,v.instruction,328,12,fill=(249,197,113))
         return im,targets
     # Phone illustration (generic visual, never identifies a model by itself).
-    ring(im,144,333,122,28,.7,animated=False)
+    ring(im,144,333,122,28,phase,animated=True)
     if v.asset:
         a=pic(v.asset,280); x=145-a.width//2;y=103
         im.alpha_composite(a,(x,y));d=ImageDraw.Draw(im)
@@ -252,19 +252,19 @@ def render(v,phase=0,hover=""):
         targets["more"]=(478,y+34,572,y+59)
     iy=y+55
     if v.active:
-        d.text((x,iy),"STEP %d / %d"%(v.step,v.total),font=font(11,True),fill=CYAN)
+        d.text((x,iy),"GET READY" if v.phase=="preparing" else "STEP %d / %d"%(v.step,v.total),font=font(11,True),fill=CYAN)
         wrap(d,v.instruction,x,iy+17,267,14,WHITE,False,3)
-        clock=("Waiting for DFU" if v.phase=="transition" else "Next when ready") if v.remaining is None else "%0.1f sec remaining"%v.remaining
+        clock=("Waiting for DFU" if v.phase=="transition" else "Watching USB transition") if v.remaining is None else "%0.1f sec remaining"%v.remaining
         if v.remaining is None:
             d.text((x,291),clock,font=font(16,True),fill=CYAN)
         else:
             d.text((x,282),f"{v.remaining:04.1f}",font=font(29,True),fill=CYAN)
-            d.text((x+103,301),"SEC REMAINING",font=font(10,True),fill=MUTED)
+            d.text((x+103,301),"SEC TO START" if v.phase=="preparing" else "SEC REMAINING",font=font(10,True),fill=MUTED)
         d.rounded_rectangle((x,319,570,325),3,fill=(35,53,75))
         if v.progress:d.rounded_rectangle((x,319,x+max(6,270*v.progress/100),325),3,fill=CYAN)
         if v.can_next:button("next",(x,340,x+126,377),"Next  â€º")
         else:
-            d.text((x,357),"Follow the gesture",font=font(12),fill=MUTED,anchor="lm")
+            d.text((x,357),"Get in position" if v.phase=="preparing" else "Follow the gesture",font=font(12),fill=MUTED,anchor="lm")
         button("reset",(438,340,570,377),"Restart")
     elif v.confirmed:
         wrap(d,v.instruction,x,iy,260,16,MINT,False,5)
@@ -467,9 +467,14 @@ def fixture_frames(out):
     s=Coach();s.observe([],None,1,1);save("01-discovery",s,1)
     for code,n in [("iPhone10,3","02-face-id"),("iPhone12,8","03-home-8plus"),(None,"04-unknown")]:
         s=Coach();s.observe([core.Endpoint("A","Normal","Apple")],code,1,1);save(n,s,1)
-    s=Coach();s.observe([core.Endpoint("A","Normal","Apple")],"iPhone10,3",1,1);s.start(1);s.next(1);save("05-coaching",s,1)
+    s=Coach();s.observe([core.Endpoint("A","Normal","Apple")],"iPhone10,3",1,1);s.start(1);save("05-coaching",s,6)
     s=Coach();s.observe([core.Endpoint("B","DFU","Apple")],"iPhone10,3",1,1);s.observe([core.Endpoint("B","DFU","Apple")],"iPhone10,3",2,3);save("06-confirmed-fixture",s,3)
-    s=Coach();s.observe([core.Endpoint("C","Recovery","Apple")],"iPhone8,4",1,1);s.start(1);save("07-se-hold",s,1);s.observe([core.Endpoint("C","Recovery","Apple")],"iPhone8,4",2,11);save("08-se-release",s,11);s.observe([],None,3,12);save("09-se-usb-transition",s,12);s.observe([core.Endpoint("D","DFU","Apple")],None,4,13);save("10-se-verifying",s,13)
+    s=Coach();s.observe([core.Endpoint("C","Recovery","Apple")],"iPhone8,4",1,1);s.start(1);save("07-se-hold",s,6);s.observe([core.Endpoint("C","Recovery","Apple")],"iPhone8,4",2,16);save("08-se-release",s,16);s.observe([],None,3,17);save("09-se-usb-transition",s,17);s.observe([core.Endpoint("D","DFU","Apple")],None,4,18);save("10-se-verifying",s,18)
+    s=Coach();s.observe([core.Endpoint("E","Recovery","Apple")],"iPhone14,4",1,1);s.start(1);save("11-modern-prepare",s,1);save("12-modern-tap-up",s,6);save("13-modern-tap-down",s,7.5);save("14-modern-hold-side",s,9)
+    s.observe([],None,2,10);save("15-modern-hold-both",s,10)
+    s.observe([],None,3,15);save("16-modern-release",s,15)
+    s=Coach();s.observe([core.Endpoint("F","Recovery","Apple")],"iPhone9,1",1,1);s.start(1);save("17-iphone7-prepare",s,1);save("18-iphone7-hold",s,6);s.observe([core.Endpoint("F","Recovery","Apple")],"iPhone9,1",2,14);save("19-iphone7-release",s,14)
+
 
 
 def native_shape_proof(out):

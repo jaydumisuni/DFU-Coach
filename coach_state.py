@@ -93,7 +93,7 @@ class Coach:
         self.identity=None; self.selected=None; self.confirm=core.Confirmation()
         self.ios_version=None;self.version_source="";self.last_version=None
         self.confirmed=False; self.active=False; self.steps=[]; self.i=0
-        self.deadline=None; self.finished=False; self.transition_since=None;self.pending_visual=None
+        self.deadline=None; self.finished=False; self.transition_since=None;self.pending_visual=None;self.preparing=False;self.black_deadline=None;self.failure=""
     def _fresh(self,now):
         return math.isfinite(now) and 0<=now-self.ts<=10 and not self.error
     def _known(self):
@@ -102,12 +102,19 @@ class Coach:
         if self._known():return self._known()[1:]
         return (None,None)
     def reset(self):
-        self.active=False; self.steps=[]; self.i=0; self.deadline=None; self.finished=False; self.transition_since=None;self.pending_visual=None
+        self.active=False; self.steps=[]; self.i=0; self.deadline=None; self.finished=False; self.transition_since=None;self.pending_visual=None;self.preparing=False;self.black_deadline=None;self.failure=""
     def observe(self,rows,product,seq,ts,error=None,version=None,continuity=None):
         if seq<=self.seq or not math.isfinite(ts) or ts<=self.ts:return
         self.seq=seq; self.ts=ts; self.error=error
         rows=list(rows) if not error else []
         identity=rows[0].identity if len(rows)==1 else None
+        if not rows and self.active and self.preparing:
+            self.reset()
+        if not rows and self.active and self.black_deadline is not None and not error:
+            if ts<self.black_deadline:
+                self.i+=1;self._enter(ts)
+            else:
+                self.reset();self.failure="Screen transition not detected. Release buttons and restart."
         if not rows and (self.active or self.finished) and not error and (self.deadline is not None or self.transition_since is not None):
             if self.transition_since is None:self.transition_since=ts
             self.rows=[]; self.confirmed=self.confirm.update([])
@@ -142,24 +149,29 @@ class Coach:
         if not family:return False
         steps=core.guide_for(family)
         # Clicking Start is the readiness confirmation; do not hide the hold timer behind another click.
-        if steps and steps[0][1] is None and "Click Next when ready" in steps[0][0]:steps=steps[1:]
         if not steps:return False
-        self.steps=steps; self.active=True; self.finished=False;self.i=0;self._enter(now)
+        self.steps=steps; self.active=True; self.finished=False;self.i=0;self.preparing=True;self.deadline=now+5;self.black_deadline=None;self.failure=""
         return True
     def _enter(self,now):
+        self.black_deadline=None
         if self.i>=len(self.steps):
             self.active=False;self.deadline=None;self.finished=True
         else:
             duration=self.steps[self.i][1]
             self.deadline=now+duration if duration else None
+            if duration is None:self.black_deadline=now+20
     def next(self,now):
-        if self.active and self._fresh(now) and self.deadline is None:
-            self.i+=1;self._enter(now)
+        # No manual skip; every step is advanced by timer or observation.
+        return False
     def tick(self,now):
         if not self._fresh(now) or (self.transition_since is not None and now-self.transition_since>15):
             self.reset();self.confirm.update([]);self.confirmed=False
+        elif self.active and self.black_deadline is not None and now>=self.black_deadline:
+            self.reset();self.failure="Screen transition not detected. Release buttons and restart."
         elif self.active and self.deadline is not None and now>=self.deadline:
-            self.i+=1;self._enter(now)
+            if self.preparing:self.preparing=False
+            else:self.i+=1
+            self._enter(now)
     def view(self,now):
         self.tick(now)
         def v(phase,title,mode="",asset=None,family=None,active=False,confirmed=False,can_start=False,unknown=False,instruction="",step=0,total=0,remaining=None,progress=0,can_next=False,highlight=(),ios_version=None,version_source=""):
@@ -180,10 +192,12 @@ class Coach:
             asset, family=self.pending_visual[:2]
         if self.confirmed:return v("confirmed",title,ep.mode,asset,family,confirmed=True,instruction="DFU confirmed by two fresh USB observations. You may release the buttons.",progress=100)
         if ep.mode=="DFU":return v("verifying",title,ep.mode,asset,family,instruction="DFU detected. Keep holding until confirmation." if self.pending_visual else "DFU detected. Checking again...",highlight=self.pending_visual[3] if self.pending_visual else ())
+        if self.active and self.preparing:
+            return v("preparing",title,ep.mode,asset,family,True,instruction="Get ready. Keep USB connected and position your fingers.",step=0,total=len(self.steps),remaining=max(0,self.deadline-now),progress=0)
         if self.active:
             txt,duration=self.steps[self.i]; left=max(0,self.deadline-now) if self.deadline is not None else None
             hi=step_buttons(family,self.product,self.i)
             progress=min(99,int(100*(self.i+(1-left/duration if duration and left is not None else 0))/len(self.steps)))
-            return v("coaching",title,ep.mode,asset,family,True,instruction=txt,step=self.i+1,total=len(self.steps),remaining=left,progress=progress,can_next=duration is None,highlight=hi)
+            return v("coaching",title,ep.mode,asset,family,True,instruction=txt,step=self.i+1,total=len(self.steps),remaining=left,progress=progress,can_next=False,highlight=hi)
         if self.finished:return v("waiting",title,ep.mode,asset,family,can_start=True,instruction="Guide finished. Waiting for USB DFU detection. If not detected, restart.",progress=99)
-        return v("detected",title,ep.mode,asset,family,can_start=bool(family),unknown=not bool(known),instruction="Follow the on-screen steps." if family else "Identifying device automaticallyâ€¦ Reconnect if identification does not complete.")
+        return v("detected",title,ep.mode,asset,family,can_start=bool(family),unknown=not bool(known),instruction=(self.failure or "Follow the on-screen steps.") if family else "Identifying device automaticallyâ€¦ Reconnect if identification does not complete.")

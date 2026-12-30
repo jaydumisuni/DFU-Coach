@@ -13,11 +13,11 @@ class FingerMotionTests(unittest.TestCase):
   self.assertGreater(finger_pose('tap',0,None),finger_pose('tap',3.14159265,None))
  def test_tap_frame_animates(self):
   s=Coach();s.observe([c.Endpoint('A','Normal','Apple')],'iPhone14,4',1,1);s.start(1)
-  a,_=render(s.view(1),0);b,_=render(s.view(1),3.14159)
+  a,_=render(s.view(6),0);b,_=render(s.view(6),3.14159)
   self.assertNotEqual(a.tobytes(),b.tobytes())
  def test_hold_contact_remains_fixed_with_pulse(self):
   s=Coach();s.observe([c.Endpoint('A','Recovery','Apple')],'iPhone8,4',1,1);s.start(1)
-  a,_=render(s.view(1),0);b,_=render(s.view(1),3.14159)
+  a,_=render(s.view(6),0);b,_=render(s.view(6),3.14159)
   self.assertEqual(finger_pose("hold",0,10),finger_pose("hold",3.14159,10))
   self.assertNotEqual(a.tobytes(),b.tobytes())
 if __name__=='__main__':unittest.main()

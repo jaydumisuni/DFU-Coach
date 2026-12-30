@@ -61,17 +61,16 @@ def guide_for(family):
         first="volume button closest to Top" if top else "Volume Up"
         second="volume button farthest from Top" if top else "Volume Down"
         return [
-            ("Keep the USB cable connected. Click Next when ready.",None),
-            (f"Quickly press and release {first}.",None),
-            (f"Quickly press and release {second}.",None),
-            (f"Hold {btn} until the screen turns black. Click Next as it turns black.",None),
+            (f"Quickly press and release {first}.",1.5),
+            (f"Quickly press and release {second}.",1.5),
+            (f"Hold {btn}. When the screen turns black, also hold {second} immediately.",None),
             (f"Keep holding {btn} and hold {second} together.",5),
             (f"Release {btn}; keep holding {second}. Watch for DFU confirmation.",10),
         ]
     if family=="iPhone 7":
-        return [("Keep USB connected. Click Next when ready.",None),("Hold Side and Volume Down together.",8),("Release Side; keep holding Volume Down.",10)]
+        return [("Hold Side and Volume Down together.",8),("Release Side; keep holding Volume Down.",10)]
     if family in ("Home","iPad with Home"):
-        return [("Keep USB connected. Click Next when ready.",None),("Hold Home and Power together.",10),("Release Power; keep holding Home.",10)]
+        return [("Hold Home and Power together.",10),("Release Power; keep holding Home.",10)]
     return []
 
 _PS=r"""

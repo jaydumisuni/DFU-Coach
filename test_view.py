@@ -23,7 +23,7 @@ class ViewTests(unittest.TestCase):
         self.assertNotIn('next',targets)
         s.start(2)
         a,targets=render(s.view(2),0)
-        self.assertIn('next',targets)
+        self.assertNotIn('next',targets)
         self.assertIn('reset',targets)
         s.observe([c.Endpoint('d','DFU','iPhone')],'iPhone10,3',3,3)
         s.observe([c.Endpoint('d','DFU','iPhone')],'iPhone10,3',4,4)
